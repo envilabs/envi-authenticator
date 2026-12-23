@@ -284,17 +284,18 @@ struct SettingsShown {
     can_lock: bool,
     browsers: Vec<Browser>,
     person: Option<Person>,
-    version: &'static str,
+    version: String,
 }
 
 #[tauri::command(async)]
-fn settings(app: Shared) -> Result<SettingsShown, String> {
+fn settings(window: AppHandle, app: Shared) -> Result<SettingsShown, String> {
     Ok(SettingsShown {
         lock: app.locks(),
         can_lock: CAN_LOCK,
         browsers: app.browsers.installed(),
         person: app.sign_in.person()?,
-        version: env!("CARGO_PKG_VERSION"),
+        // From tauri.conf.json, which `make release` updates.
+        version: window.package_info().version.to_string(),
     })
 }
 
