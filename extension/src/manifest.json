@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Envi Authenticator",
+  "version": "0.1.0",
+  "description": "Fills sign-in codes from the Envi Authenticator app.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlXQfJRFdBIkIn5wayU8KGLGCd6q6vsA+4Sc3Qrbin2YH2Rq2SzAFlvB9qh0onVsTgCSFKzJPMwh6QRtqL6mcj2m+xamPjDOLLJPG3B5CecBrm1JSE+XtAQz/4HnLOmJflsbalB5APapS2iN7gH+MFRkTxYlZGFEXQaa9IAvQVTqDCRRUAai8g3wAji6Ir+r5LqEnqE1Nf7BkwvkSgpAw/ls1wy+YeUyC43eW/xqJZSMy2uatgdW8jzk8hbMj0/wPOh2wvnAVFL7Y6+cWU3FRO9+MQ6irp+p78KiJLoZZIxXIj1DwhlZi7aHa2IsgeDjB9MIiY/GBXMzXaoV2BNFWWwIDAQAB",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "action": { "default_title": "Fill sign-in code", "default_popup": "popup.html" },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Ctrl+Shift+U", "mac": "Command+Shift+U" }
+    }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "browser_specific_settings": { "gecko": { "id": "authenticator@envisecrets.com", "strict_min_version": "128.0" } }
+}

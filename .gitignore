@@ -1,4 +1,7 @@
 node_modules/
+target/
+dist/
+test-results/
 .env
 .env.*
 !.env.example

@@ -1,0 +1,214 @@
+# How Envi Authenticator works
+
+This explains the design from the ground up. No background in security is needed.
+
+Status: we are building the first version. Section 8 says which parts exist. Sections 5 to 7 are planned, not built.
+
+## 1. What a sign-in code really is
+
+When a site shows you a QR code, that picture holds one short text called an `otpauth` link:
+
+```
+otpauth://totp/Github:ada?secret=JBSWY3DPEHPK3PXP&issuer=Github
+```
+
+The important part is `secret`, the **setup key**. The site keeps one copy and your app keeps the other.
+
+To make a code, both sides do the same sum:
+
+1. Take the current time and divide it by 30 seconds. This gives a counter that goes up by one every half minute.
+2. Mix the counter with the setup key, using a one-way function called HMAC.
+3. Keep six digits of the result.
+
+Same key, same time, same six digits. Nothing is sent between the site and the app, so codes work offline.
+
+Two things follow from this:
+
+- **The code is nearly worthless to a thief.** It dies within a minute or so.
+- **The setup key is everything.** Whoever has it can make every future code.
+
+The rest of this design is about letting codes out easily and never letting setup keys out.
+
+## 2. The parts
+
+```mermaid
+flowchart LR
+  subgraph computer[Your computer]
+    page[Sign-in page]
+    ext[Browser extension]
+    bridge[Bridge]
+    subgraph app[Desktop app]
+      ui[Window: names and codes]
+      rust[Rust core: setup keys]
+      vault[(Encrypted vault file)]
+    end
+    store[System key store]
+  end
+  auth[Envi Auth]
+  api[Authenticator API]
+
+  page <-- fills the code --> ext
+  ext <-- one code --> bridge
+  bridge <--> rust
+  ui <-- names and codes --> rust
+  rust <--> vault
+  rust <-- vault key --> store
+  rust -- who are you? --> auth
+  rust <-- locked items --> api
+```
+
+| Part | Job | Sees setup keys? |
+|---|---|---|
+| Rust core | Makes codes, locks and unlocks the vault | **Yes, the only part that does** |
+| Window (React) | Shows the list, search and settings | No |
+| Browser extension | Finds the code field and fills it | No |
+| Bridge | Carries messages between browser and app | No |
+| Authenticator API | Stores locked items and passes them to your other devices | No |
+| Envi Auth | Confirms who you are | No |
+
+### Why Rust and a window?
+
+Tauri splits an app in two. The window is a web page, drawn by the browser engine already on your system. Behind it
+is a Rust program. The window can only ask Rust for things we have allowed.
+
+Web pages are where most mistakes happen, because they show text that came from somewhere else. So the window never
+gets a setup key. If someone found a hole in it, they could read codes on screen but could not take the keys.
+
+## 3. How a code reaches the sign-in page
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant E as Extension
+  participant B as Bridge
+  participant A as App (Rust)
+  You->>E: Click the button or press the shortcut
+  E->>E: Read the address of this tab
+  E->>B: Code for github.com?
+  B->>A: Code for github.com?
+  A->>A: Unlocked? Is there a match?
+  A->>B: 428913, 17 seconds left
+  B->>E: 428913, 17 seconds left
+  E->>E: Find the code field and fill it
+```
+
+**Native messaging.** Extensions cannot talk to programs on your computer directly. Browsers offer one official way:
+the extension names a small program, and the browser starts it and passes messages through its input and output. That
+program is our bridge. The browser only lets our own extension start it.
+
+**Why a separate bridge?** The browser starts a new copy each time. The app is already running with the vault
+unlocked. So the bridge only forwards messages to the app through a private channel that other users of the computer
+cannot open.
+
+**What protects you:**
+
+- The extension asks for access to a page only when you click. It cannot read your other tabs.
+- The extension sends the site's address, read from the browser, not from the page. A page cannot lie about it.
+- The app compares addresses by whole parts. `github.com` matches `login.github.com`. It does not match
+  `github.com.evil.site` or `notgithub.com`.
+- If two accounts match, you choose. Nothing is guessed.
+
+**What it does not stop:** a program already running as you, with full access to your computer, is a threat that no
+desktop app can fully stop. Pairing (planned) makes it harder.
+
+## 4. How the vault is locked
+
+A **key** here is 32 random bytes. No one can guess it, even with every computer on earth.
+
+There are two layers:
+
+```
+System key store  --holds-->  Vault key  --unlocks-->  Item, Item, Item ...
+```
+
+1. Each account in your list is one **item**: name, site and setup key together, locked with the vault key.
+2. The vault key will be kept in the system's own key store: Keychain on Mac, Credential Manager on Windows, Secret
+   Service on Linux. Touch ID or Windows Hello will guard opening the app.
+
+**Sealing.** We use XChaCha20-Poly1305, a widely used method that does two jobs. It hides the contents, and it notices
+if a single bit was changed.
+
+**Binding.** Each item is sealed together with its own id and version number. If someone swaps two items, or puts an
+old copy back under a new number, opening it fails. Without this, a dishonest server could shuffle items unseen.
+
+## 5. How sync stays private
+
+The API is a post office for locked boxes. It knows you have twelve items and when they changed. It does not know
+which sites they are for.
+
+The question is how a second computer gets the vault key, if the server must never have it.
+
+```mermaid
+sequenceDiagram
+  participant N as New computer
+  participant S as API
+  participant O as Old computer
+  N->>N: Make a key pair: one public, one private
+  N->>S: Here is my public key
+  S->>O: A new computer wants to join
+  Note over N,O: Both show the same short code. You compare them.
+  O->>O: Lock the vault key with the new public key
+  O->>S: Locked vault key
+  S->>N: Locked vault key
+  N->>N: Open it with the private key
+```
+
+**Key pairs.** Anything locked with the public key opens only with the private one. The private one never leaves the
+computer that made it, so the server can carry the box but not open it.
+
+**Why compare a short code?** A dishonest server could hand over its own public key instead. The short code is worked
+out from the key, so the two screens would not match.
+
+**If you lose every device,** a recovery key opens the vault. It is random, shown once, and we never have it. Lose that
+too and the synced codes are gone. That is the price of us not being able to read them.
+
+## 6. Signing in is not unlocking
+
+| | Answers | Done by |
+|---|---|---|
+| Sign in | Who are you? Which locked boxes are yours? | Envi Auth |
+| Unlock | May this computer read them? | A key on your computer |
+
+Even if someone took over your Envi account, they would get locked boxes and no key.
+
+The app is a public program, so it cannot hide a password of its own. It signs in with a method called PKCE: it makes
+a random secret for each attempt, sends only its fingerprint first, and shows the secret at the end. A stolen sign-in
+code is useless without it.
+
+## 7. Sharing a code
+
+A teammate's app needs the setup key to make codes. So sharing locks that one key with the teammate's public key,
+the same way a new computer joins.
+
+Taking it back stops their app showing the code. It cannot make them forget a key their computer once held. To shut
+someone out fully, set up two-step sign-in on that site again.
+
+## 8. Where things live
+
+| Folder | What it is | Status |
+|---|---|---|
+| `crates/core` | Codes, links, site matching, the vault | Built and tested |
+| `crates/bridge` | The program the browser starts, and its channel to the app | Built and tested |
+| `extension` | Browser extension | Built and tested |
+| `app` | Tauri app: window and tray | Next |
+| `api` | Cloudflare Worker and database for sync | Later |
+
+## 9. Rules for anyone changing this
+
+1. A setup key never leaves `crates/core`, except when you export or share on purpose.
+2. A setup key can never be printed. Its type has no way to show itself, so it cannot end up in a log.
+3. Use well-known libraries for locking. Never write our own.
+4. When unsure, refuse. A wrong match is worse than no match.
+5. Codes must work with no network and no account.
+
+## Words used here
+
+| Word | Meaning |
+|---|---|
+| Setup key | The secret behind a QR code. Makes every code for that account |
+| TOTP | The standard for time-based codes (RFC 6238) |
+| HMAC | A one-way mix of a key and a message |
+| Vault | The locked file holding your accounts |
+| Sealing | Locking data so it is hidden and any change is noticed |
+| Native messaging | The browser's official way to talk to a program on your computer |
+| PKCE | A safe way for an app with no hidden password to sign you in |
