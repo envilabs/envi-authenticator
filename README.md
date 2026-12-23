@@ -15,6 +15,7 @@ extension, so you don't reach for your phone.
 | `crates/core` | Makes codes, reads setup links and other apps' exports, matches sites, keeps accounts in an encrypted file, and makes locked backups |
 | `crates/bridge` | Carries a request for a code from the browser to the app |
 | `app` | The desktop app: a [Tauri](https://tauri.app) window over the Rust core |
+| `api` | The sync server. It stores locked items it can't open |
 | `extension` | Finds the code field on a page and fills it |
 
 [How it works](docs/architecture.md) explains the whole design from the ground up.
@@ -32,6 +33,10 @@ bun run tauri dev
 
 To try it without touching your own codes, keys or browsers, set `ENVI_AUTHENTICATOR_FOLDER` to an empty folder first.
 
+To try sync on your own machine, run `bun install && bun run dev` in `api`, then start the app with
+`ENVI_AUTHENTICATOR_API_URL=http://localhost:8790`. It accepts sign-ins from the Envi Auth named in
+`api/wrangler.jsonc`.
+
 ## Run the checks
 
 ```bash
@@ -44,9 +49,13 @@ bunx playwright install chromium
 bun run test
 cd ../app
 bun run test
+cd ../api
+bun install
+bun test
+bun run test:app
 ```
 
-The last two open a real browser. They use made-up accounts and a temporary browser profile, never yours.
+The extension and app tests open a real browser. They use made-up accounts and a temporary browser profile, never yours.
 
 ## License
 

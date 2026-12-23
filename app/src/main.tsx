@@ -8,9 +8,10 @@ import { Confirm, EditAccount } from "./Details";
 import { Home } from "./Home";
 import { Mark } from "./icons";
 import { Preferences } from "./Preferences";
+import { Sync } from "./Sync";
 import "./styles.css";
 
-type Screen = { at: "home" } | { at: "add" } | { at: "confirm"; read: Read } | { at: "open backup" } | { at: "backup" } | { at: "edit"; id: string } | { at: "settings" };
+type Screen = { at: "home" } | { at: "add" } | { at: "confirm"; read: Read } | { at: "open backup" } | { at: "backup" } | { at: "sync" } | { at: "edit"; id: string } | { at: "settings" };
 type Toast = { text: string; action?: { name: string; run: () => void } };
 
 function App() {
@@ -121,7 +122,9 @@ function App() {
   } else if (screen.at === "backup") {
     view = <Backup onBack={() => setScreen({ at: "settings" })} />;
   } else if (screen.at === "settings") {
-    view = <Preferences onBack={home} onBackup={() => setScreen({ at: "backup" })} />;
+    view = <Preferences onBack={home} onBackup={() => setScreen({ at: "backup" })} onSync={() => setScreen({ at: "sync" })} />;
+  } else if (screen.at === "sync") {
+    view = <Sync onBack={() => setScreen({ at: "settings" })} />;
   } else if (editing) {
     view = <EditAccount account={editing} onBack={home} onRemoved={(a) => {
       home();

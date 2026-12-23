@@ -159,33 +159,57 @@ can't quietly lock people out of old backups.
 ## 5. How sync stays private
 
 The API is a post office for locked boxes. It knows you have twelve items and when they changed. It does not know
-which sites they are for.
+which sites they are for. Boxes are padded, so even their size gives little away.
 
-The question is how a second computer gets the vault key, if the server must never have it.
+Everything that is synced is locked with one random **sync key**. The first computer makes it. The question is how a
+second computer gets it, if the server must never have it.
 
 ```mermaid
 sequenceDiagram
   participant N as New computer
   participant S as API
   participant O as Old computer
-  N->>N: Make a key pair: one public, one private
-  N->>S: Here is my public key
-  S->>O: A new computer wants to join
-  Note over N,O: Both show the same short code. You compare them.
-  O->>O: Lock the vault key with the new public key
-  O->>S: Locked vault key
-  S->>N: Locked vault key
-  N->>N: Open it with the private key
+  N->>N: Make a random code and show it: 3FQ8-ZK1T-6MWA
+  N->>S: I want to join (without the code)
+  Note over N,O: You type the code on the old computer
+  O->>S: Who is waiting?
+  O->>O: Lock the sync key with the code
+  O->>S: Locked sync key
+  S->>N: Locked sync key
+  N->>N: Open it with the code
 ```
 
-**Key pairs.** Anything locked with the public key opens only with the private one. The private one never leaves the
-computer that made it, so the server can carry the box but not open it.
+**Why type a code?** You carry it from one screen to the other, so the server never sees it. Without it the server can
+neither open the box nor put a box of its own in its place. The code has 60 random bits, and each guess costs 64 MB of
+memory and three rounds of Argon2id.
 
-**Why compare a short code?** A dishonest server could hand over its own public key instead. The short code is worked
-out from the key, so the two screens would not match.
+**If you lose every computer,** a recovery key opens the sync key. It works the same way with 120 random bits, because
+its box stays on the server for years. It is shown once, and we never have it. Lose that too and the synced codes are
+gone. That is the price of us not being able to read them.
 
-**If you lose every device,** a recovery key opens the vault. It is random, shown once, and we never have it. Lose that
-too and the synced codes are gone. That is the price of us not being able to read them.
+**When two computers change things at once.** Every item has a version. The server takes a change only if it replaces
+the version its sender last saw. Otherwise the sender reads the news first, and the later change wins. Removed codes
+wait in the trash for 30 days on every computer, and after that only an empty box is left on the server.
+
+**What a dishonest server could still do** is hold back news, or delete its copy. It can't read, change or swap codes:
+each box names its item and version inside the lock. If it goes back in time, computers send their newer items again.
+
+`crates/core/src/sync.rs` does the locking, `vault.rs` the merging, `app/src-tauri/src/sync.rs` the talking, and `api`
+is the server. The server has no secrets of its own: it checks sign-ins with Envi Auth's public keys.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /account` | Which set of codes this is, and the box the recovery key opens |
+| `POST /account` | Turns sync on, once |
+| `PUT /account/recovery` | Replaces the recovery box |
+| `DELETE /account` | Deletes everything this person has there |
+| `GET /items?name=&since=` | What changed since a place, in pages |
+| `POST /items` | Up to 50 changes. Says which were refused |
+| `GET /joins`, `POST /joins` | Computers waiting to join; asks to join, for ten minutes |
+| `GET /joins/:id`, `PUT /joins/:id`, `DELETE /joins/:id` | The answer for a new computer |
+| `GET /health` | Whether the server and its database answer |
+
+All but the last need an access token for Authenticator from Envi Auth. Each person may make 120 requests a minute.
 
 ## 6. Signing in is not unlocking
 
@@ -202,12 +226,13 @@ code is useless without it.
 
 The browser hands the result to a small listener that the app opens on your own computer for that one attempt.
 
-Signing in is optional and is only for sync, which isn't built yet. Until then it changes nothing about your codes.
+Signing in is optional and is only for sync.
 
 ## 7. Sharing a code
 
-A teammate's app needs the setup key to make codes. So sharing locks that one key with the teammate's public key,
-the same way a new computer joins.
+This isn't built yet. A teammate's app needs the setup key to make codes. Each person would have a pair of keys:
+anything locked with the public one opens only with the private one. Sharing locks that one setup key with the
+teammate's public key.
 
 Taking it back stops their app showing the code. It cannot make them forget a key their computer once held. To shut
 someone out fully, set up two-step sign-in on that site again.
@@ -220,7 +245,7 @@ someone out fully, set up two-step sign-in on that site again.
 | `crates/bridge` | The program the browser starts, and its channel to the app | Built and tested |
 | `extension` | Browser extension | Built and tested |
 | `app` | Tauri app: window, tray, lock and sign-in | Built and tested, not released |
-| `api` | Cloudflare Worker and database for sync | Later |
+| `api` | Cloudflare Worker and database for sync | Built and tested, not deployed |
 
 ## 9. Rules for anyone changing this
 

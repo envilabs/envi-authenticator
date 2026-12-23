@@ -32,6 +32,8 @@ pub struct SignIn {
     attempt: AtomicU64,
     /// Only one refresh may run at a time: using the same token twice looks like theft and signs the person out.
     refreshing: Mutex<()>,
+    /// Proves who this is to the sync server for ten minutes. Never written down.
+    access: Mutex<Option<(Zeroizing<String>, u64)>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -50,6 +52,10 @@ struct Saved {
 struct Tokens {
     id_token: Option<String>,
     refresh_token: Zeroizing<String>,
+    #[serde(default)]
+    access_token: Zeroizing<String>,
+    #[serde(default)]
+    expires_in: u64,
 }
 
 #[derive(Deserialize)]
@@ -64,7 +70,14 @@ struct Claims {
 
 impl SignIn {
     pub fn new(pages: &str, api: &str, keys: Arc<KeyStore>) -> Self {
-        Self { pages: pages.into(), api: api.into(), keys, attempt: AtomicU64::new(0), refreshing: Mutex::new(()) }
+        Self {
+            pages: pages.into(),
+            api: api.into(),
+            keys,
+            attempt: AtomicU64::new(0),
+            refreshing: Mutex::new(()),
+            access: Mutex::default(),
+        }
     }
 
     pub fn person(&self) -> Result<Option<Person>, String> {
@@ -120,6 +133,8 @@ impl SignIn {
             let _ = self.revoke(&saved.refresh_token);
             return Ok(None);
         }
+        let _one = self.refreshing.lock().expect("a refresh never panics");
+        *self.access.lock().expect("access") = None;
         self.save(&saved)?;
         Ok(Some(saved.person))
     }
@@ -131,12 +146,35 @@ impl SignIn {
     /// Keeps a sign-in alive, and forgets one that was ended somewhere else. Being offline changes nothing.
     pub fn refresh(&self) -> Result<(), String> {
         let _one = self.refreshing.lock().expect("a refresh never panics");
+        self.renew()
+    }
+
+    /// Something to show the sync server. `Ok(None)` means nobody is signed in.
+    pub fn token(&self) -> Result<Option<Zeroizing<String>>, String> {
+        let _one = self.refreshing.lock().expect("a refresh never panics");
+        let fresh = || self.access.lock().expect("access").clone().filter(|(_, until)| *until > now()).map(|(t, _)| t);
+        if let Some(token) = fresh() {
+            return Ok(Some(token));
+        }
+        self.renew()?;
+        match fresh() {
+            Some(token) => Ok(Some(token)),
+            None if self.saved()?.is_some() => Err(OFFLINE.into()),
+            None => Ok(None),
+        }
+    }
+
+    fn renew(&self) -> Result<(), String> {
         let Some(mut saved) = self.saved()? else { return Ok(()) };
         let form = [("grant_type", "refresh_token"), ("refresh_token", saved.refresh_token.as_str())];
         match self.tokens(&form) {
             Ok(tokens) => {
                 saved.refresh_token = tokens.refresh_token;
-                self.save(&saved)
+                self.save(&saved)?;
+                // A minute early, so it can't run out on the way.
+                let until = now() + tokens.expires_in.saturating_sub(60);
+                *self.access.lock().expect("access") = Some((tokens.access_token, until));
+                Ok(())
             }
             Err(Refusal::Refused) => self.keys.delete(SAVED),
             Err(Refusal::Unreachable) => Ok(()),
@@ -149,6 +187,7 @@ impl SignIn {
             // Signing out here must work offline too. Without a visit the sign-in ends by itself within a week.
             let _ = self.revoke(&saved.refresh_token);
         }
+        *self.access.lock().expect("access") = None;
         self.keys.delete(SAVED)
     }
 

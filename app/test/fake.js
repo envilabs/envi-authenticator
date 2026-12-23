@@ -1,5 +1,5 @@
 // Stands in for the Rust side, so the window can be tested alone. Runs inside the page before the app starts.
-export function fakeApp({ names, locked = false, person = null }) {
+export function fakeApp({ names, locked = false, person = null, first = true }) {
   const code = (i, n) => String((i * 7919 + n * 104729 + 428913) % 1000000).padStart(6, "0");
   const saved = names.map(([issuer, name, site], i) => ({ id: `id${i}`, issuer, name, sites: site ? [site] : [] }));
   let removed = [];
@@ -7,7 +7,7 @@ export function fakeApp({ names, locked = false, person = null }) {
   let made = names.length;
   const listeners = {};
   const calls = [];
-  const settings = { lock: locked, canLock: true, browsers: [{ name: "Chrome", connected: false }, { name: "Firefox", connected: false }], person, backup: null, backupProblem: null, version: "0.1.0" };
+  const settings = { lock: locked, canLock: true, browsers: [{ name: "Chrome", connected: false }, { name: "Firefox", connected: false }], person, sync: { on: false, syncedAt: null, problem: null }, backup: null, backupProblem: null, version: "0.1.0" };
   const tell = (event) => (listeners[event] ?? []).forEach((run) => run({ event, payload: null }));
   const show = (a, i) => {
     const now = Math.floor(Date.now() / 1000);
@@ -25,6 +25,7 @@ export function fakeApp({ names, locked = false, person = null }) {
     return { ...a, issuer: d.issuer, name: d.name, sites: d.site ? [d.site] : [] };
   };
   let endSignIn;
+  const turnOn = () => void (settings.sync = { on: true, syncedAt: Date.now() / 1000, problem: null });
   const commands = {
     codes: () => (locked ? { state: "locked" } : { state: "open", accounts: saved.map(show), backup: !!settings.backup }),
     unlock: () => void (locked = false),
@@ -75,7 +76,15 @@ export function fakeApp({ names, locked = false, person = null }) {
     connect_browsers: ({ on }) => settings.browsers.map((b) => ((b.connected = on), b)),
     sign_in: () => new Promise((done) => (endSignIn = (p) => done((settings.person = p)))),
     cancel_sign_in: () => endSignIn(null),
-    sign_out: () => void (settings.person = null),
+    sign_out: () => void ((settings.person = null), (settings.sync = { on: false, syncedAt: null, problem: null })),
+    sync_begin: () => (first ? { state: "first", recoveryKey: "7K2M-9QXR-4TBV-0HNC-W5DJ-8EGP" } : { state: "join", code: "3FQ8-ZK1T-6MWA" }),
+    sync_first: () => turnOn(),
+    sync_joined: () => window.fake.letIn && (turnOn(), true),
+    sync_recover: ({ code }) => { if (code !== "7K2M") throw "That recovery key doesn't open your codes. It has 24 letters and digits."; turnOn(); },
+    sync_let_in: ({ code }) => { if (code !== "3FQ8-ZK1T-6MWA") throw "No computer is waiting with that code. Check it, and that both use the same Envi account."; },
+    sync_recovery_key: () => "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF",
+    sync_start_over: () => void (first = true),
+    copy_text: () => {},
     hide: () => {},
   };
   window.fake = { calls, tell, settings, signIn: (p) => endSignIn(p) };

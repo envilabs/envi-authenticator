@@ -14,13 +14,13 @@ use crate::vault::{Written, random, seal, unseal};
 const KIND: &str = "Envi Authenticator backup";
 /// Anyone who gets the file can guess passwords as fast as their computer allows, so each guess is made slow.
 /// 64 MB of memory, three rounds.
-const COST: Cost = Cost { memory: 64 * 1024, rounds: 3 };
+pub(crate) const COST: Cost = Cost { memory: 64 * 1024, rounds: 3 };
 /// A file made to ask for more than this is not one of ours.
 const HIGHEST: Cost = Cost { memory: 256 * 1024, rounds: 10 };
 const SHORTEST_PASSWORD: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Cost {
+pub(crate) struct Cost {
     memory: u32,
     rounds: u32,
 }
@@ -144,7 +144,7 @@ fn read(file: &[u8]) -> Result<(File, [u8; 16]), BackupError> {
     Ok((file, salt.ok_or(BackupError::NotABackup)?))
 }
 
-fn stretch(password: &str, salt: &[u8; 16], cost: Cost) -> Option<[u8; 32]> {
+pub(crate) fn stretch(password: &str, salt: &[u8; 16], cost: Cost) -> Option<[u8; 32]> {
     let cost = Params::new(cost.memory, cost.rounds, 1, Some(32)).ok()?;
     let mut key = [0; 32];
     Argon2::new(Algorithm::Argon2id, Version::V0x13, cost)

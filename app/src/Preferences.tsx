@@ -5,7 +5,7 @@ import { api, isMac, type Removed, says, type Settings, subtitle, title } from "
 import { Badge } from "./Badge";
 import { Page } from "./Page";
 
-export function Preferences({ onBack, onBackup }: { onBack: () => void; onBackup: () => void }) {
+export function Preferences({ onBack, onBackup, onSync }: { onBack: () => void; onBackup: () => void; onSync: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [removed, setRemoved] = useState<Removed[]>([]);
   const [waiting, setWaiting] = useState(false);
@@ -25,16 +25,22 @@ export function Preferences({ onBack, onBackup }: { onBack: () => void; onBackup
     }
     await load().catch((e) => setProblem(says(e)));
   };
-  useEffect(() => void run(async () => {}), []);
+  useEffect(() => {
+    run(async () => {});
+    return api.on("synced", () => void load().catch(() => {}));
+  }, []);
 
   async function signIn() {
     setWaiting(true);
-    await run(api.signIn);
+    let person = null;
+    await run(async () => { person = await api.signIn(); });
     setWaiting(false);
+    // Signing in is only for sync, so go straight there.
+    if (person) onSync();
   }
 
   if (!settings) return <Page title="Settings" onBack={onBack}><p className="problem" role="alert">{problem}</p></Page>;
-  const { person, browsers } = settings;
+  const { person, browsers, sync } = settings;
   const connected = browsers.some((b) => b.connected);
 
   return (
@@ -47,7 +53,11 @@ export function Preferences({ onBack, onBackup }: { onBack: () => void; onBackup
             : waiting ? <button className="button" onClick={() => api.cancelSignIn()}>Cancel</button>
             : <button className="button" onClick={signIn}>Sign in</button>}
         </Setting>
-        <p className="note">Sync isn't ready yet. Your codes stay on this computer.</p>
+        {(person || sync.on) && (
+          <Setting name="Sync" problem={!!sync.problem} about={sync.problem ?? (!sync.on ? "Off. Your codes are only on this computer." : sync.syncedAt ? `Last checked ${when(sync.syncedAt)}` : "On")}>
+            {person && <button className="button" onClick={onSync}>{sync.on ? "Manage" : "Turn on"}</button>}
+          </Setting>
+        )}
       </section>
       <section>
         <Setting name="Backup" problem={!!settings.backupProblem} about={settings.backupProblem ?? (settings.backup ? `Last saved ${when(settings.backup.savedAt)}` : "Off. If you lose this computer, you lose your codes.")}>

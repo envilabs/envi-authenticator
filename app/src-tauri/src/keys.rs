@@ -61,7 +61,7 @@ mod tests {
     use super::*;
 
     // Writes to the real key store, under a name the app never uses. Our checks on GitHub run it on every system:
-    // cargo test -p envi-authenticator -- --ignored
+    // cargo test -p envi-authenticator the_system_keeps_a_key -- --ignored
     #[test]
     #[ignore = "touches the system's key store"]
     fn the_system_keeps_a_key() {

@@ -40,18 +40,22 @@ jobs:
       - run: cargo build --locked --bins --examples
       - name: Keep a key in the system's key store
         if: runner.os != 'Linux'
-        run: cargo test --locked -p envi-authenticator -- --ignored
+        run: cargo test --locked -p envi-authenticator the_system_keeps_a_key -- --ignored
       - name: Keep a key in the system's key store
         if: runner.os == 'Linux'
         run: >
           dbus-run-session -- bash -c "echo test | gnome-keyring-daemon --unlock --components=secrets &&
-          cargo test --locked -p envi-authenticator -- --ignored"
+          cargo test --locked -p envi-authenticator the_system_keeps_a_key -- --ignored"
       - name: Start the app
         if: runner.os != 'Linux'
         run: node app/test/start.mjs
       - name: Start the app
         if: runner.os == 'Linux'
         run: dbus-run-session -- xvfb-run node app/test/start.mjs
+      - name: Sync server, alone and with two copies of the app
+        if: runner.os == 'Linux'
+        run: bun install --frozen-lockfile && bun run typecheck && bun test && bun run test:app
+        working-directory: api
       - run: bun install --frozen-lockfile
         working-directory: extension
       - run: bunx playwright install --with-deps --no-shell chromium

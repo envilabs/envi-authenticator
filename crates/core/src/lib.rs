@@ -7,6 +7,7 @@ mod code;
 mod import;
 mod known;
 mod site;
+mod sync;
 mod vault;
 
 pub use account::{Account, LinkError};
@@ -15,4 +16,5 @@ pub use code::{Algorithm, Code, SetupKey};
 pub use import::{Import, ImportError, import, setup_links};
 pub use known::usual_site;
 pub use site::Site;
-pub use vault::{Id, Item, Vault, VaultError, VaultKey};
+pub use sync::{Join, SyncKey};
+pub use vault::{Change, Id, Incoming, Item, Received, Vault, VaultError, VaultKey};

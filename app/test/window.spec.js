@@ -150,6 +150,8 @@ test("signing in is optional, and can be cancelled", async ({ page }) => {
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.evaluate(() => window.fake.signIn({ email: "ada@example.com", username: "ada" }));
+  await expect(page.getByRole("heading")).toHaveText("Save your recovery key");
+  await page.getByLabel("Back").click();
   await expect(page.getByText("ada@example.com")).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
@@ -204,9 +206,56 @@ test("a backup that fails says so", async ({ page }) => {
   await expect(page.getByText("Is a disk missing?")).toBeVisible();
 });
 
+const ADA = { email: "ada@example.com", username: "ada" };
+const openSync = async (page, name = "Turn on") => {
+  await page.getByLabel("Settings").click();
+  await page.getByRole("button", { name }).click();
+};
+
+test("sync starts only after the recovery key is saved", async ({ page }) => {
+  await open(page, { person: ADA });
+  await openSync(page);
+  await expect(page.getByText("7K2M-9QXR-4TBV-0HNC-W5DJ-8EGP")).toBeVisible();
+  const start = page.getByRole("button", { name: "Turn on sync" });
+  await expect(start).toBeDisabled();
+  await page.getByLabel("I saved my recovery key").check();
+  await start.click();
+  await expect(page.getByText("Up to date.")).toBeVisible();
+
+  await page.getByLabel("Code on the other computer").fill("WRONG");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("No computer is waiting");
+  await page.getByLabel("Code on the other computer").fill("3FQ8-ZK1T-6MWA");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Done. Your codes")).toBeVisible();
+  await page.getByRole("button", { name: "Make a new recovery key" }).click();
+  await expect(page.getByText("AAAA-BBBB")).toBeVisible();
+});
+
+test("a second computer waits to be let in", async ({ page }) => {
+  await open(page, { person: ADA, first: false });
+  await openSync(page);
+  await expect(page.getByText("3FQ8-ZK1T-6MWA")).toBeVisible();
+  await page.evaluate(() => (window.fake.letIn = true));
+  await expect(page.getByText("Up to date.")).toBeVisible();
+});
+
+test("a recovery key works too, and starting over is asked twice", async ({ page }) => {
+  await open(page, { person: ADA, first: false });
+  await openSync(page);
+  await page.getByRole("button", { name: "Use your recovery key" }).click();
+  await page.getByLabel("Recovery key").fill("nope");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("doesn't open your codes");
+  await page.getByRole("button", { name: "Start over" }).click();
+  expect(await calls(page, "sync_start_over")).toEqual([]);
+  await page.getByRole("button", { name: "Delete synced codes and start over" }).click();
+  await expect(page.getByRole("heading")).toHaveText("Save your recovery key");
+});
+
 test("nothing spills out of a narrow window", async ({ page }) => {
   await page.setViewportSize({ width: 340, height: 480 });
-  await open(page);
+  await open(page, { person: ADA, first: false });
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   expect(await fits()).toBe(true);
   const digits = await page.locator(".hero .wheels").evaluate((w) => w.scrollWidth <= w.clientWidth);
@@ -216,6 +265,11 @@ test("nothing spills out of a narrow window", async ({ page }) => {
     expect(await fits()).toBe(true);
     if (name === "Settings") {
       await page.getByRole("button", { name: "Set up" }).click();
+      expect(await fits()).toBe(true);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Turn on" }).click();
+      const code = page.locator(".long-code");
+      expect(await code.evaluate((c) => c.scrollWidth <= c.clientWidth)).toBe(true);
       expect(await fits()).toBe(true);
       await page.keyboard.press("Escape");
     }

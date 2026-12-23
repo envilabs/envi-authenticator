@@ -142,6 +142,12 @@ section:last-of-type { border: 0; }
 .switch[aria-checked="true"] { background: var(--ember); }
 .switch[aria-checked="true"] i { translate: 18px 0; background: #000; }
 .switch:disabled { opacity: 0.45; }
+.long-code { padding: 16px; border-radius: 16px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); font: 600 20px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 0.02em; text-align: center; user-select: text; }
+/* Three groups on each line. */
+.long-code span { display: inline-block; max-width: 16ch; }
+.long-code[data-short] { padding: 26px 8px; font-size: clamp(22px, 7.4vw, 30px); line-height: 1.2; white-space: nowrap; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--ember); }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .names.file > span { white-space: normal; overflow-wrap: anywhere; }
 section > .button { justify-self: start; }

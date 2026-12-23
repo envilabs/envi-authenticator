@@ -17,12 +17,14 @@ export type Account = {
 export type Codes = { state: "open"; accounts: Account[]; backup: boolean } | { state: "locked" };
 /** What was read. `locked` means a backup file that needs its password first. */
 export type Read = { accounts: Account[]; notes: string[]; locked: boolean };
+export type Synced = { on: boolean; syncedAt: number | null; problem: string | null };
+export type Begin = { state: "first"; recoveryKey: string } | { state: "join"; code: string };
 export type Place = { file: string; savedAt: number };
 export type Details = { issuer: string; name: string; site: string };
 export type Person = { email: string; username: string | null };
 export type Browser = { name: string; connected: boolean };
 export type Removed = { id: string; issuer: string; name: string };
-export type Settings = { lock: boolean; canLock: boolean; browsers: Browser[]; person: Person | null; backup: Place | null; backupProblem: string | null; version: string };
+export type Settings = { lock: boolean; canLock: boolean; browsers: Browser[]; person: Person | null; sync: Synced; backup: Place | null; backupProblem: string | null; version: string };
 
 const timed = (accounts: Omit<Account, "expires">[]): Account[] => {
   const now = Math.floor(Date.now() / 1000);
@@ -67,8 +69,16 @@ export const api = {
   signIn: () => invoke<Person | null>("sign_in"),
   cancelSignIn: () => invoke<void>("cancel_sign_in"),
   signOut: () => invoke<void>("sign_out"),
+  syncBegin: () => invoke<Begin>("sync_begin"),
+  syncFirst: () => invoke<void>("sync_first"),
+  syncJoined: () => invoke<boolean>("sync_joined"),
+  syncRecover: (code: string) => invoke<void>("sync_recover", { code }),
+  syncLetIn: (code: string) => invoke<void>("sync_let_in", { code }),
+  syncRecoveryKey: () => invoke<string>("sync_recovery_key"),
+  syncStartOver: () => invoke<void>("sync_start_over"),
+  copyText: (text: string) => invoke<void>("copy_text", { text }),
   hide: () => invoke<void>("hide"),
-  on: (event: "changed" | "shown" | "backup_failed", run: () => void) => {
+  on: (event: "changed" | "shown" | "synced" | "backup_failed", run: () => void) => {
     const stop = listen(event, run);
     return () => void stop.then((off) => off());
   },

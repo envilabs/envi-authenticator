@@ -18,6 +18,7 @@ use crate::browsers::Browsers;
 use crate::keys::KeyStore;
 use crate::safe::{Safe, make_folder, now};
 use crate::sign_in::SignIn;
+use crate::sync::Sync;
 
 /// With the lock on, codes close this long after the app was last used.
 const LOCK_AFTER: u64 = 5 * 60;
@@ -26,6 +27,7 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 pub struct App {
     pub safe: Arc<Safe>,
     pub sign_in: SignIn,
+    pub sync: Sync,
     pub browsers: Browsers,
     pub settings: Mutex<Settings>,
     /// Accounts that were read but not saved yet. They wait here so their keys never reach the window.
@@ -73,13 +75,14 @@ impl App {
     pub fn in_folder(folder: PathBuf, keys: KeyStore, home: PathBuf) -> Result<Self, String> {
         make_folder(&folder).map_err(|e| e.to_string())?;
         let keys = Arc::new(keys);
-        let (pages, api) = envi();
+        let (pages, api, sync) = envi();
         let settings_file = folder.join("settings.json");
         let settings: Settings =
             std::fs::read(&settings_file).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
         Ok(Self {
             safe: Arc::new(Safe::new(folder.clone(), keys.clone())),
             sign_in: SignIn::new(&pages, &api, keys.clone()),
+            sync: Sync::new(&sync, keys.clone()),
             browsers: Browsers::new(home, folder).map_err(|e| e.to_string())?,
             settings: Mutex::new(settings),
             drafts: Mutex::default(),
@@ -140,15 +143,20 @@ impl App {
     }
 }
 
-/// Envi's sign-in page and API. Development builds use staging, or any address given to them.
-fn envi() -> (String, String) {
+/// Envi's sign-in page, its API, and the sync server. Development builds use staging, or any address given to them.
+fn envi() -> (String, String, String) {
     if !cfg!(debug_assertions) {
-        return ("https://auth.envisecrets.com".into(), "https://api.auth.envisecrets.com".into());
+        return (
+            "https://auth.envisecrets.com".into(),
+            "https://api.auth.envisecrets.com".into(),
+            "https://api.authenticator.envisecrets.com".into(),
+        );
     }
     let from = |name: &str, usual: &str| std::env::var(name).unwrap_or_else(|_| usual.into());
     (
         from("ENVI_AUTH_URL", "https://staging.auth.envisecrets.com"),
         from("ENVI_AUTH_API_URL", "https://api.staging.auth.envisecrets.com"),
+        from("ENVI_AUTHENTICATOR_API_URL", "https://api.staging.authenticator.envisecrets.com"),
     )
 }
 
@@ -193,6 +201,7 @@ pub fn run() {
             tray(app.handle())?;
             answer_browsers(app.handle().clone(), state.clone());
             lock_when_away(app.handle().clone(), state.clone());
+            sync_when_needed(app.handle().clone(), state.clone());
             std::thread::spawn(move || {
                 loop {
                     // Settings shows a problem with the backup.
@@ -213,7 +222,9 @@ pub fn run() {
                 }
                 WindowEvent::Focused(focused) => {
                     state.used();
-                    if !focused {
+                    if *focused {
+                        state.sync.wake();
+                    } else {
                         state.summoned.store(false, Ordering::Relaxed);
                     }
                 }
@@ -310,6 +321,18 @@ fn answer_browsers(app: AppHandle, state: Arc<App>) {
                 }
                 Err(_) => Response::Failed,
             }
+        });
+    });
+}
+
+fn sync_when_needed(app: AppHandle, state: Arc<App>) {
+    std::thread::spawn(move || {
+        state.sync.keep_going(|| {
+            if state.sync.run(&state) {
+                let _ = state.update_backup();
+                let _ = app.emit("changed", ());
+            }
+            let _ = app.emit("synced", ());
         });
     });
 }

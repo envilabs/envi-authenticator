@@ -20,6 +20,7 @@ use crate::browsers::Browser;
 use crate::safe::now;
 use crate::scan;
 use crate::sign_in::Person;
+use crate::sync::{self, Begin};
 
 type Shared<'a> = State<'a, Arc<App>>;
 
@@ -50,6 +51,14 @@ pub fn all() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         sign_in,
         cancel_sign_in,
         sign_out,
+        sync_begin,
+        sync_first,
+        sync_joined,
+        sync_recover,
+        sync_let_in,
+        sync_recovery_key,
+        sync_start_over,
+        copy_text,
         hide
     ]
 }
@@ -109,6 +118,7 @@ fn unlock(window: AppHandle, app: Shared) -> Result<(), String> {
     confirm_person("show your codes")?;
     app.used();
     app.safe.open()?;
+    app.sync.wake();
     back_up(&window);
     Ok(())
 }
@@ -358,6 +368,7 @@ struct SettingsShown {
     can_lock: bool,
     browsers: Vec<Browser>,
     person: Option<Person>,
+    sync: sync::Shown,
     backup: Option<Place>,
     backup_problem: Option<String>,
     version: String,
@@ -370,6 +381,7 @@ fn settings(window: AppHandle, app: Shared) -> Result<SettingsShown, String> {
         can_lock: CAN_LOCK,
         browsers: app.browsers.installed(),
         person: app.sign_in.person()?,
+        sync: app.sync.shown()?,
         backup: app.backup_place(),
         backup_problem: app.backup.problem(),
         // From tauri.conf.json, which `make release` updates.
@@ -417,7 +429,54 @@ fn cancel_sign_in(app: Shared) {
 
 #[tauri::command(async)]
 fn sign_out(app: Shared) -> Result<(), String> {
+    app.sync.stop(&app)?;
     app.sign_in.sign_out()
+}
+
+#[tauri::command(async)]
+fn sync_begin(app: Shared) -> Result<Begin, String> {
+    app.sync.begin(&app)
+}
+
+#[tauri::command(async)]
+fn sync_first(app: Shared) -> Result<(), String> {
+    app.sync.first(&app)
+}
+
+#[tauri::command(async)]
+fn sync_joined(app: Shared) -> Result<bool, String> {
+    app.sync.joined(&app)
+}
+
+#[tauri::command(async)]
+fn sync_recover(app: Shared, code: String) -> Result<(), String> {
+    app.sync.recover(&app, &Zeroizing::new(code))
+}
+
+#[tauri::command(async)]
+fn sync_let_in(app: Shared, code: String) -> Result<(), String> {
+    if app.locks() {
+        confirm_person("let another computer read your codes")?;
+    }
+    app.sync.let_in(&app, &Zeroizing::new(code))
+}
+
+#[tauri::command(async)]
+fn sync_recovery_key(app: Shared) -> Result<String, String> {
+    if app.locks() {
+        confirm_person("make a new recovery key")?;
+    }
+    app.sync.new_recovery_key(&app)
+}
+
+#[tauri::command(async)]
+fn sync_start_over(app: Shared) -> Result<(), String> {
+    app.sync.start_over(&app)
+}
+
+#[tauri::command(async)]
+fn copy_text(window: AppHandle, text: String) -> Result<(), String> {
+    window.clipboard().write_text(text).map_err(|_| "Couldn't copy it. Try again.".into())
 }
 
 #[tauri::command(async)]
@@ -505,6 +564,7 @@ fn changed(window: &AppHandle) {
 /// The codes changed, so the backup should too. A slow or missing disk must not hold up the window.
 fn codes_changed(window: &AppHandle) {
     changed(window);
+    window.state::<Arc<App>>().sync.wake();
     back_up(window);
 }
 
@@ -555,7 +615,7 @@ fn confirm_person(_why: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::keys::KeyStore;
 
@@ -563,10 +623,14 @@ mod tests {
     const PASSWORD: &str = "correct horse battery";
 
     /// The app as it starts in this folder, with its codes open.
-    fn start(folder: &std::path::Path) -> App {
+    pub fn start(folder: &std::path::Path) -> App {
         let app = App::in_folder(folder.into(), KeyStore::Folder(folder.into()), folder.join("home")).unwrap();
         app.safe.open().unwrap();
         app
+    }
+
+    pub fn names(app: &App) -> Vec<String> {
+        app.accounts().unwrap().into_iter().map(|a| a.name).collect()
     }
 
     fn save_drafts(app: &App) {
