@@ -31,7 +31,13 @@ pub fn read_screens() -> Result<Vec<String>, String> {
         .filter_map(|p| image::RgbaImage::from_raw(p.width(), p.height(), p.into_raw()))
         .flat_map(|p| read(&DynamicImage::ImageRgba8(p)))
         .collect();
-    found(links, "No setup QR code on the screen. Make sure all of it is visible, then try again.")
+    // Without permission, a Mac hands over a picture of the wallpaper instead of refusing.
+    let nothing = if cfg!(target_os = "macos") {
+        "No setup QR code on the screen. If you can see one, allow Envi Authenticator under Screen Recording in System Settings, then reopen the app."
+    } else {
+        "No setup QR code on the screen. Make sure all of it is visible, then try again."
+    };
+    found(links, nothing)
 }
 
 fn found(mut links: Vec<String>, nothing: &str) -> Result<Vec<String>, String> {

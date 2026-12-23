@@ -8,6 +8,7 @@ over the dots until they close into a ring: six places, like the six digits of a
 | `logo.svg`, `logo-dark.svg` | On light and dark backgrounds |
 | `logo-one-colour.svg` | Menu bar, print, anything with one colour |
 | `app-icon.svg` | The app's icon, with the margin Mac icons have |
+| `installer.svg` | The window that opens from the Mac download |
 | `small-icon.svg` | The extension and browser tabs |
 
 Keep one dot's width of clear space around it. Only the dots carry colour. Never spin it, or it looks like a loading

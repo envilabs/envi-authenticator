@@ -1,4 +1,4 @@
-// Makes every icon file from the drawings in this folder: node brand/render.mjs
+// Makes every icon file from the drawings in this folder, on a Mac: node brand/render.mjs
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -20,6 +20,15 @@ const icons = "app/src-tauri/icons";
 await draw("app-icon", 1024, "target/app-icon.png");
 await draw("logo-one-colour", 44, `${icons}/tray.png`, 4);
 for (const size of [16, 32, 48, 128]) await draw("small-icon", size, `extension/src/icons/${size}.png`);
+
+// The Mac installer window. It is drawn at twice the size and marked 144 dpi, which Finder shows sharp at 660 wide.
+const font = readFileSync(join(root, "app/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"));
+const installer = await browser.newPage({ viewport: { width: 660, height: 460 }, deviceScaleFactor: 2 });
+await installer.setContent(`<style>@font-face{font-family:Inter;font-weight:100 900;src:url(data:font/woff2;base64,${font.toString("base64")})}
+  body{margin:0}svg{display:block}</style>${readFileSync(join(import.meta.dirname, "installer.svg"), "utf8")}`);
+await installer.evaluate(() => document.fonts.ready);
+await installer.screenshot({ path: join(root, icons, "installer.png") });
+execFileSync("sips", ["-s", "dpiWidth", "144", "-s", "dpiHeight", "144", join(root, icons, "installer.png")]);
 await browser.close();
 
 // Tauri makes the Mac and Windows formats. It also makes phone and store sizes, which we don't keep.
