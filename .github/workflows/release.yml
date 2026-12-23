@@ -37,16 +37,18 @@ jobs:
       - name: Cache Rust dependencies
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: "./src-tauri -> target"
+          workspaces: ". -> target"
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
+        working-directory: app
 
       - name: Build and publish release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          projectPath: app
           tauriScript: bun tauri
           tagName: ${{ github.ref_name }}
           releaseName: Envi Authenticator ${{ github.ref_name }}
