@@ -1,6 +1,7 @@
 use std::fmt;
 
 use url::Url;
+use zeroize::Zeroizing;
 
 use crate::code::{Algorithm, Code, SetupKey, make};
 use crate::site::Site;
@@ -94,6 +95,29 @@ impl Account {
         Ok(Self { algorithm, digits: digits as u32, period, ..Self::new(&issuer, name, key) })
     }
 
+    /// The setup link for this account, which other apps can read. It holds the setup key.
+    pub fn link(&self) -> Zeroizing<String> {
+        let part =
+            |text: &str| url::form_urlencoded::byte_serialize(text.as_bytes()).collect::<String>().replace('+', "%20");
+        let label = if self.issuer.is_empty() {
+            part(&self.name)
+        } else {
+            format!("{}:{}", part(&self.issuer), part(&self.name))
+        };
+        let issuer = if self.issuer.is_empty() { String::new() } else { format!("&issuer={}", part(&self.issuer)) };
+        let algorithm = match self.algorithm {
+            Algorithm::Sha1 => "SHA1",
+            Algorithm::Sha256 => "SHA256",
+            Algorithm::Sha512 => "SHA512",
+        };
+        Zeroizing::new(format!(
+            "otpauth://totp/{label}?secret={}{issuer}&algorithm={algorithm}&digits={}&period={}",
+            self.key.reveal().as_str(),
+            self.digits,
+            self.period
+        ))
+    }
+
     pub fn code(&self, now: u64) -> Code {
         make(&self.key, self.algorithm, self.digits, self.period, now)
     }
@@ -165,6 +189,22 @@ mod tests {
         for (link, error) in cases {
             assert_eq!(Account::from_link(link).unwrap_err(), error, "{link}");
         }
+    }
+
+    #[test]
+    fn a_written_link_reads_back_the_same() {
+        for link in [
+            "otpauth://totp/GitHub:ada%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub",
+            "otpauth://totp/ada+work?secret=JBSWY3DPEHPK3PXP&digits=8&period=60&algorithm=SHA512",
+            "otpauth://totp/Caf%C3%A9%20%26%20Co%3A%20%231:zo%C3%AB?secret=JBSWY3DPEHPK3PXP&issuer=Caf%C3%A9%20%26%20Co%3A%20%231",
+        ] {
+            let a = Account::from_link(link).unwrap();
+            let again = Account::from_link(&a.link()).unwrap();
+            assert_eq!((&again.issuer, again.key.clone(), again.algorithm), (&a.issuer, a.key.clone(), a.algorithm));
+            assert_eq!((again.digits, again.period), (a.digits, a.period));
+        }
+        let plus = Account::from_link("otpauth://totp/ada+work?secret=JBSWY3DPEHPK3PXP").unwrap();
+        assert_eq!(Account::from_link(&plus.link()).unwrap(), plus);
     }
 
     #[test]

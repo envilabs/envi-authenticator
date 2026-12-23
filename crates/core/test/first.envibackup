@@ -1,0 +1,10 @@
+{
+  "kind": "Envi Authenticator backup",
+  "version": 1,
+  "cost": {
+    "memory": 65536,
+    "rounds": 3
+  },
+  "salt": "AAVgc83tqryNaToOEfw77g==",
+  "sealed": "PAd2Lvhl6i8rYdNVp7jIaCtf9FYIzKiqjUVwr1jj2rvPYaaw9SmD6h2mYzzYnc8OA6EUIk4p5THZ1rFsEthnbD0fa8BZbk23g0GNhqTlQdi10hOlNrrZUJQXRugVx10p9ASY1Rrg9ffEPsPKP9iqMPm1mbT3ukozjSOrX0xkrbsNRf+kD+rWghJ7tmiNgGKoGOsdhJSO1OIwlqEmIpXLrhsti542uVUqes8vY+qIPqCIDD5sPelc5tQ1nOJL7GVxOlxD/5ZKjroxgk66boiDgYd/vcafvpOXwAU4M2RDYBIIk51wmfzTYhMhZd5IZZR9S6xX9FmVq3SLQ1OYEkntg3Mf8PLvUpaq"
+}

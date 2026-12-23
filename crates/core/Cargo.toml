@@ -10,6 +10,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 chacha20poly1305 = "0.11.0"
 data-encoding = "2.11.1"
 getrandom = "0.4.4"

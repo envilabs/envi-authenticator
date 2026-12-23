@@ -14,29 +14,43 @@ export type Account = {
   /** When this code stops working, in milliseconds. */
   expires: number;
 };
-export type Codes = { state: "open"; accounts: Account[] } | { state: "locked" };
+export type Codes = { state: "open"; accounts: Account[]; backup: boolean } | { state: "locked" };
+/** What was read. `locked` means a backup file that needs its password first. */
+export type Read = { accounts: Account[]; notes: string[]; locked: boolean };
+export type Place = { file: string; savedAt: number };
 export type Details = { issuer: string; name: string; site: string };
 export type Person = { email: string; username: string | null };
 export type Browser = { name: string; connected: boolean };
 export type Removed = { id: string; issuer: string; name: string };
-export type Settings = { lock: boolean; canLock: boolean; browsers: Browser[]; person: Person | null; version: string };
+export type Settings = { lock: boolean; canLock: boolean; browsers: Browser[]; person: Person | null; backup: Place | null; backupProblem: string | null; version: string };
 
 const timed = (accounts: Omit<Account, "expires">[]): Account[] => {
   const now = Math.floor(Date.now() / 1000);
   return accounts.map((a) => ({ ...a, expires: (now + a.secondsLeft) * 1000 }));
 };
 
+const read = async (from: Promise<Omit<Read, "accounts"> & { accounts: Omit<Account, "expires">[] }>): Promise<Read> => {
+  const found = await from;
+  return { ...found, accounts: timed(found.accounts) };
+};
+const bytes = async (file: Blob) => new Uint8Array(await file.arrayBuffer());
+
 export const api = {
   codes: async (): Promise<Codes> => {
     const codes = await invoke<Codes>("codes");
-    return codes.state === "open" ? { state: "open", accounts: timed(codes.accounts) } : codes;
+    return codes.state === "open" ? { ...codes, accounts: timed(codes.accounts) } : codes;
   },
   unlock: () => invoke<void>("unlock"),
   lock: () => invoke<void>("lock"),
   copy: (id: string) => invoke<boolean>("copy", { id }),
-  readText: async (text: string) => timed(await invoke("read_text", { text })),
-  readImage: async (image: Blob) => timed(await invoke("read_image", new Uint8Array(await image.arrayBuffer()))),
-  readScreen: async () => timed(await invoke("read_screen")),
+  readText: (text: string) => read(invoke("read_text", { text })),
+  /** A picture of a QR code, a backup, or a file from another app. */
+  readFile: async (file: Blob) => {
+    if (file.size > 20_000_000) throw "That file is too large.";
+    return read(file.type.startsWith("image/") ? invoke("read_image", await bytes(file)) : invoke("read_file", await bytes(file)));
+  },
+  openBackup: (password: string) => read(invoke("open_backup", { password })),
+  readScreen: () => read(invoke("read_screen")),
   drafts: async () => timed(await invoke("drafts")),
   save: (details: Details[]) => invoke<string[]>("save", { details }),
   forgetDrafts: () => invoke<void>("forget_drafts"),
@@ -46,12 +60,15 @@ export const api = {
   trash: () => invoke<Removed[]>("trash"),
   settings: () => invoke<Settings>("settings"),
   setLock: (on: boolean) => invoke<void>("set_lock", { on }),
+  startBackup: (password: string) => invoke<boolean>("start_backup", { password }),
+  stopBackup: () => invoke<void>("stop_backup"),
+  export: () => invoke<boolean>("export"),
   connectBrowsers: (on: boolean) => invoke<Browser[]>("connect_browsers", { on }),
   signIn: () => invoke<Person | null>("sign_in"),
   cancelSignIn: () => invoke<void>("cancel_sign_in"),
   signOut: () => invoke<void>("sign_out"),
   hide: () => invoke<void>("hide"),
-  on: (event: "changed" | "shown", run: () => void) => {
+  on: (event: "changed" | "shown" | "backup_failed", run: () => void) => {
     const stop = listen(event, run);
     return () => void stop.then((off) => off());
   },

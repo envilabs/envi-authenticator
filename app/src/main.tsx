@@ -2,15 +2,16 @@ import "@fontsource-variable/inter";
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Add } from "./Add";
-import { type Account, api, type Codes, isMac, says, title } from "./api";
+import { api, type Codes, isMac, type Read, says, title } from "./api";
+import { Backup, OpenBackup } from "./Backup";
 import { Confirm, EditAccount } from "./Details";
 import { Home } from "./Home";
 import { Mark } from "./icons";
 import { Preferences } from "./Preferences";
 import "./styles.css";
 
-type Screen = { at: "home" } | { at: "add" } | { at: "confirm"; drafts: Account[] } | { at: "edit"; id: string } | { at: "settings" };
-type Toast = { text: string; undo?: () => void };
+type Screen = { at: "home" } | { at: "add" } | { at: "confirm"; read: Read } | { at: "open backup" } | { at: "backup" } | { at: "edit"; id: string } | { at: "settings" };
+type Toast = { text: string; action?: { name: string; run: () => void } };
 
 function App() {
   const [codes, setCodes] = useState<Codes | null>(null);
@@ -31,7 +32,8 @@ function App() {
 
   useEffect(() => {
     load();
-    const stop = [api.on("changed", load), api.on("shown", load)];
+    const stop = [api.on("changed", load), api.on("shown", load),
+      api.on("backup_failed", () => setToast({ text: "Your backup couldn't be updated", action: { name: "See why", run: () => setScreen({ at: "backup" }) } }))];
     // Timers pause while the computer sleeps, so check again whenever the window comes back.
     addEventListener("focus", load);
     return () => {
@@ -56,20 +58,20 @@ function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), toast.undo ? 7000 : 4000);
+    const timer = setTimeout(() => setToast(null), toast.action ? 7000 : 4000);
     return () => clearTimeout(timer);
   }, [toast]);
 
   const open = codes?.state === "open";
-  const read = useCallback((drafts: Account[]) => setScreen({ at: "confirm", drafts }), []);
+  const read = useCallback((read: Read) => setScreen(read.locked ? { at: "open backup" } : { at: "confirm", read }), []);
 
-  // A picture or setup link can be pasted or dropped anywhere.
+  // A file or setup link can be pasted or dropped anywhere.
   useEffect(() => {
     if (!open) return;
     const take = (from: DataTransfer | null, e: Event) => {
-      const picture = [...(from?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      const file = from?.files[0];
       const text = from?.getData("text") ?? "";
-      const work = picture ? api.readImage(picture) : /otpauth:\/\//i.test(text) ? api.readText(text) : null;
+      const work = file ? api.readFile(file) : /otpauth(-migration)?:\/\//i.test(text) ? api.readText(text) : null;
       if (!work) return;
       e.preventDefault();
       work.then(read, (p) => setToast({ text: says(p) }));
@@ -108,14 +110,22 @@ function App() {
   const editing = screen.at === "edit" ? accounts.find((a) => a.id === screen.id) : undefined;
   let view;
   if (screen.at === "confirm") {
-    view = <Confirm drafts={screen.drafts} onBack={() => { api.forgetDrafts(); setScreen({ at: "add" }); }}
-      onSaved={(ids) => { setChosen(ids[0] ?? null); home(); }} />;
+    view = <Confirm drafts={screen.read.accounts} notes={screen.read.notes} onBack={() => { api.forgetDrafts(); setScreen({ at: "add" }); }}
+      onSaved={(ids) => {
+        setChosen(ids[0] ?? null);
+        home();
+        if (!codes.backup) setToast({ text: "Saved on this computer only", action: { name: "Back up", run: () => setScreen({ at: "backup" }) } });
+      }} />;
+  } else if (screen.at === "open backup") {
+    view = <OpenBackup onBack={() => { api.forgetDrafts(); setScreen({ at: "add" }); }} onRead={read} />;
+  } else if (screen.at === "backup") {
+    view = <Backup onBack={() => setScreen({ at: "settings" })} />;
   } else if (screen.at === "settings") {
-    view = <Preferences onBack={home} />;
+    view = <Preferences onBack={home} onBackup={() => setScreen({ at: "backup" })} />;
   } else if (editing) {
     view = <EditAccount account={editing} onBack={home} onRemoved={(a) => {
       home();
-      setToast({ text: `${title(a)} removed`, undo: () => api.restore(a.id).then(() => setToast(null), (p) => setToast({ text: says(p) })) });
+      setToast({ text: `${title(a)} removed`, action: { name: "Undo", run: () => api.restore(a.id).catch((p) => setToast({ text: says(p) })) } });
     }} />;
   } else if (screen.at === "add" || !accounts.length) {
     view = <Add first={!accounts.length} onBack={home} onSettings={() => setScreen({ at: "settings" })} onRead={read} />;
@@ -129,7 +139,7 @@ function App() {
       {toast && (
         <div className="toast" role="status">
           <span>{toast.text}</span>
-          {toast.undo && <button onClick={toast.undo}>Undo</button>}
+          {toast.action && <button onClick={() => { setToast(null); toast.action?.run(); }}>{toast.action.name}</button>}
         </div>
       )}
     </>

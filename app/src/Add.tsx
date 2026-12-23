@@ -1,16 +1,16 @@
-// Three ways to add a code: read the QR code on the screen, use a picture of it, or type the setup key.
+// The ways to add codes: the QR code on the screen, a file, or the setup key.
 import { type FormEvent, useRef, useState } from "react";
-import { type Account, api, says } from "./api";
+import { api, type Read, says } from "./api";
 import { Sliders } from "./icons";
 import { Page } from "./Page";
 
-export function Add({ first, onBack, onSettings, onRead }: { first: boolean; onBack: () => void; onSettings: () => void; onRead: (drafts: Account[]) => void }) {
+export function Add({ first, onBack, onSettings, onRead }: { first: boolean; onBack: () => void; onSettings: () => void; onRead: (read: Read) => void }) {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const file = useRef<HTMLInputElement>(null);
 
-  async function read(from: Promise<Account[]>) {
+  async function read(from: Promise<Read>) {
     setBusy(true);
     setProblem("");
     try {
@@ -35,12 +35,12 @@ export function Add({ first, onBack, onSettings, onRead }: { first: boolean; onB
         <span>Keep the site's QR code visible.</span>
       </button>
       <p className="aside">
-        You can also paste or drop a picture of it, or <button className="link" onClick={() => file.current?.click()}>choose a file</button>.
+        Or <button className="link" onClick={() => file.current?.click()}>choose a file</button>: a picture of the QR code, your backup, or an export from another app.
       </p>
-      <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => {
-        const picture = e.target.files?.[0];
+      <input ref={file} type="file" hidden onChange={(e) => {
+        const chosen = e.target.files?.[0];
         e.target.value = "";
-        if (picture) read(api.readImage(picture));
+        if (chosen) read(api.readFile(chosen));
       }} />
       <form onSubmit={submit}>
         <label className="field">

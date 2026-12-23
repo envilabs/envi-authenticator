@@ -7,7 +7,7 @@ import { Field, Page } from "./Page";
 
 const start = (a: Account): Values => ({ issuer: a.issuer, name: a.name, site: a.sites.join(", ") });
 
-export function Confirm({ drafts: read, onBack, onSaved }: { drafts: Account[]; onBack: () => void; onSaved: (ids: string[]) => void }) {
+export function Confirm({ drafts: read, notes, onBack, onSaved }: { drafts: Account[]; notes: string[]; onBack: () => void; onSaved: (ids: string[]) => void }) {
   const [drafts, setDrafts] = useState(read);
   const only = drafts.length === 1 ? drafts[0] : undefined;
   const [values, setValues] = useState(only ? start(only) : null);
@@ -35,6 +35,7 @@ export function Confirm({ drafts: read, onBack, onSaved }: { drafts: Account[]; 
 
   return (
     <Page title={only ? "Check the details" : `Add ${drafts.length} codes`} onBack={onBack}>
+      {notes.map((n) => <p className="note" key={n}>{n}</p>)}
       <form onSubmit={save}>
         {only && values ? (
           <>

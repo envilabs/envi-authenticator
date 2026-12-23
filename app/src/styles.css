@@ -142,6 +142,10 @@ section:last-of-type { border: 0; }
 .switch[aria-checked="true"] { background: var(--ember); }
 .switch[aria-checked="true"] i { translate: 18px 0; background: #000; }
 .switch:disabled { opacity: 0.45; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.names.file > span { white-space: normal; overflow-wrap: anywhere; }
+section > .button { justify-self: start; }
+.names > .problem { color: var(--danger); }
 footer { display: flex; align-items: center; gap: 8px; margin-top: auto; color: var(--quiet); font-size: 13px; }
 kbd { padding: 2px 6px; border-radius: 6px; background: var(--hover); font: inherit; color: var(--text); }
 .version { margin-left: auto; }

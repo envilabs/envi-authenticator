@@ -201,9 +201,9 @@ impl Vault {
     }
 }
 
-/// How an account is written inside its sealed box.
+/// How an account is written inside its sealed box, here and in a backup.
 #[derive(Serialize, Deserialize)]
-struct Written {
+pub(crate) struct Written {
     issuer: String,
     name: String,
     sites: Vec<Site>,
@@ -213,30 +213,38 @@ struct Written {
     period: u64,
 }
 
+impl Written {
+    pub(crate) fn new(a: &Account) -> Self {
+        Self {
+            issuer: a.issuer.clone(),
+            name: a.name.clone(),
+            sites: a.sites.clone(),
+            key: a.key.reveal(),
+            algorithm: a.algorithm,
+            digits: a.digits,
+            period: a.period,
+        }
+    }
+
+    pub(crate) fn read(self) -> Option<Account> {
+        Some(Account {
+            key: SetupKey::from_base32(&self.key)?,
+            issuer: self.issuer,
+            name: self.name,
+            sites: self.sites,
+            algorithm: self.algorithm,
+            digits: self.digits,
+            period: self.period,
+        })
+    }
+}
+
 fn write(a: &Account) -> Zeroizing<Vec<u8>> {
-    let written = Written {
-        issuer: a.issuer.clone(),
-        name: a.name.clone(),
-        sites: a.sites.clone(),
-        key: a.key.reveal(),
-        algorithm: a.algorithm,
-        digits: a.digits,
-        period: a.period,
-    };
-    Zeroizing::new(serde_json::to_vec(&written).expect("an account is always valid JSON"))
+    Zeroizing::new(serde_json::to_vec(&Written::new(a)).expect("an account is always valid JSON"))
 }
 
 fn read(plain: &[u8]) -> Option<Account> {
-    let w: Written = serde_json::from_slice(plain).ok()?;
-    Some(Account {
-        issuer: w.issuer,
-        name: w.name,
-        sites: w.sites,
-        key: SetupKey::from_base32(&w.key)?,
-        algorithm: w.algorithm,
-        digits: w.digits,
-        period: w.period,
-    })
+    serde_json::from_slice::<Written>(plain).ok()?.read()
 }
 
 /// Goes into the seal of every item. An item moved to another id or version no longer opens.
@@ -244,7 +252,7 @@ fn label(id: &Id, version: i64) -> Vec<u8> {
     format!("envi-authenticator item v1 {id} {version}").into_bytes()
 }
 
-fn seal(lock: &XChaCha20Poly1305, label: &[u8], plain: &[u8]) -> Vec<u8> {
+pub(crate) fn seal(lock: &XChaCha20Poly1305, label: &[u8], plain: &[u8]) -> Vec<u8> {
     let nonce: [u8; NONCE] = random();
     let locked = lock
         .encrypt(&XNonce::from(nonce), Payload { msg: plain, aad: label })
@@ -252,12 +260,12 @@ fn seal(lock: &XChaCha20Poly1305, label: &[u8], plain: &[u8]) -> Vec<u8> {
     [nonce.as_slice(), &locked].concat()
 }
 
-fn unseal(lock: &XChaCha20Poly1305, label: &[u8], sealed: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+pub(crate) fn unseal(lock: &XChaCha20Poly1305, label: &[u8], sealed: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     let (nonce, locked) = sealed.split_first_chunk::<NONCE>()?;
     lock.decrypt(&XNonce::from(*nonce), Payload { msg: locked, aad: label }).ok().map(Zeroizing::new)
 }
 
-fn random<const N: usize>() -> [u8; N] {
+pub(crate) fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
     getrandom::fill(&mut bytes).expect("the system can always give random bytes");
     bytes

@@ -13,6 +13,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
+use crate::backup::{Backup, Place};
 use crate::browsers::Browsers;
 use crate::keys::KeyStore;
 use crate::safe::{Safe, make_folder, now};
@@ -29,6 +30,9 @@ pub struct App {
     pub settings: Mutex<Settings>,
     /// Accounts that were read but not saved yet. They wait here so their keys never reach the window.
     pub drafts: Mutex<Vec<Account>>,
+    /// A backup file waiting for its password.
+    pub locked_file: Mutex<Option<Vec<u8>>>,
+    pub backup: Backup,
     /// The window was called up with the shortcut, so it goes away again after a copy.
     pub summoned: AtomicBool,
     pub last_used: AtomicU64,
@@ -41,6 +45,8 @@ pub struct Settings {
     /// Ask for a fingerprint, face or password before showing codes. This guards the window. The vault itself is
     /// guarded by the key in the system's key store.
     pub lock: bool,
+    /// The backup file this app keeps up to date.
+    pub backup: Option<Place>,
 }
 
 impl App {
@@ -61,6 +67,10 @@ impl App {
                 (base.join("envi-authenticator"), KeyStore::System, home.ok_or("There's no home folder.")?)
             }
         };
+        Self::in_folder(folder, keys, home)
+    }
+
+    pub fn in_folder(folder: PathBuf, keys: KeyStore, home: PathBuf) -> Result<Self, String> {
         make_folder(&folder).map_err(|e| e.to_string())?;
         let keys = Arc::new(keys);
         let (pages, api) = envi();
@@ -69,20 +79,49 @@ impl App {
             std::fs::read(&settings_file).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
         Ok(Self {
             safe: Arc::new(Safe::new(folder.clone(), keys.clone())),
-            sign_in: SignIn::new(&pages, &api, keys),
+            sign_in: SignIn::new(&pages, &api, keys.clone()),
             browsers: Browsers::new(home, folder).map_err(|e| e.to_string())?,
             settings: Mutex::new(settings),
             drafts: Mutex::default(),
+            locked_file: Mutex::default(),
+            backup: Backup::new(keys),
             summoned: AtomicBool::new(false),
             last_used: AtomicU64::new(now()),
             settings_file,
         })
     }
 
-    pub fn save_settings(&self, settings: Settings) -> Result<(), String> {
-        let text = serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?;
+    pub fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let mut settings = self.settings.lock().expect("settings");
+        let mut new = settings.clone();
+        change(&mut new);
+        let text = serde_json::to_vec_pretty(&new).map_err(|e| e.to_string())?;
         std::fs::write(&self.settings_file, text).map_err(|e| e.to_string())?;
-        *self.settings.lock().expect("settings") = settings;
+        *settings = new;
+        Ok(())
+    }
+
+    pub fn accounts(&self) -> Result<Vec<Account>, String> {
+        let items = self.safe.with(|vault| vault.list().map_err(|e| e.to_string()))?;
+        Ok(items.into_iter().map(|i| i.account).collect())
+    }
+
+    pub fn backup_place(&self) -> Option<Place> {
+        self.settings.lock().expect("settings").backup.clone()
+    }
+
+    /// Writes the backup again if there is one. A locked vault is no problem: opening it tries again.
+    pub fn update_backup(&self) -> Result<(), String> {
+        let Some(place) = self.backup_place() else { return Ok(()) };
+        let accounts = || if self.safe.is_open() { self.accounts().map(Some) } else { Ok(None) };
+        if self.backup.update(&place.file, accounts)? {
+            self.change_settings(|s| {
+                // Only if it is still the same backup: it may have been moved or stopped meanwhile.
+                if let Some(now_at) = s.backup.as_mut().filter(|b| b.file == place.file) {
+                    now_at.saved_at = now();
+                }
+            })?;
+        }
         Ok(())
     }
 
@@ -97,6 +136,7 @@ impl App {
     pub fn lock(&self) {
         self.safe.close();
         self.drafts.lock().expect("drafts").clear();
+        *self.locked_file.lock().expect("locked file") = None;
     }
 }
 
@@ -130,6 +170,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
@@ -154,6 +195,8 @@ pub fn run() {
             lock_when_away(app.handle().clone(), state.clone());
             std::thread::spawn(move || {
                 loop {
+                    // Settings shows a problem with the backup.
+                    let _ = state.update_backup();
                     let _ = state.sign_in.refresh();
                     std::thread::sleep(DAY);
                 }

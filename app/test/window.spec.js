@@ -155,6 +155,55 @@ test("signing in is optional, and can be cancelled", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
+test("a backup is offered, set up, and stopped", async ({ page }) => {
+  await open(page);
+  await paste(page, LINK);
+  await page.getByRole("button", { name: "Save code" }).click();
+  await page.getByRole("button", { name: "Back up" }).click();
+  const [first, second] = [page.getByLabel("Backup password"), page.getByLabel("Repeat the password")];
+  await first.fill("short");
+  await second.fill("short");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Use at least 10 characters.");
+  await first.fill("correct horse battery");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("The passwords don't match.");
+  expect(await calls(page, "start_backup")).toEqual([]);
+  await second.fill("correct horse battery");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Last saved")).toBeVisible();
+  await page.getByRole("button", { name: "Save unlocked file" }).click();
+  await expect(page.getByText("File saved")).toBeVisible();
+  await page.getByRole("button", { name: "Stop backing up" }).click();
+  await expect(first).toHaveValue("");
+});
+
+test("a backup file asks for its password and brings the codes back", async ({ page }) => {
+  await open(page, { names: [] });
+  await page.locator("input[type=file]").setInputFiles({ name: "codes.envibackup", mimeType: "", buffer: Buffer.from("{}") });
+  await page.getByLabel("Backup password").fill("wrong password");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("doesn't open this backup");
+  await page.getByLabel("Backup password").fill("correct horse battery");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("3 you already have.")).toBeVisible();
+  await page.getByRole("button", { name: "Save 2 codes" }).click();
+  await expect(page.locator(".codes li")).toHaveCount(2);
+});
+
+test("a backup that fails says so", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    window.fake.settings.backup = { file: "/x/codes.envibackup", savedAt: 1 };
+    window.fake.settings.backupProblem = "The backup's folder isn't there. Is a disk missing?";
+    window.fake.tell("backup_failed");
+  });
+  await page.getByRole("button", { name: "See why" }).click();
+  await expect(page.getByRole("alert")).toContainText("Is a disk missing?");
+  await page.getByLabel("Back").click();
+  await expect(page.getByText("Is a disk missing?")).toBeVisible();
+});
+
 test("nothing spills out of a narrow window", async ({ page }) => {
   await page.setViewportSize({ width: 340, height: 480 });
   await open(page);
@@ -165,6 +214,11 @@ test("nothing spills out of a narrow window", async ({ page }) => {
   for (const name of ["Add a code", "Settings"]) {
     await page.getByLabel(name).click();
     expect(await fits()).toBe(true);
+    if (name === "Settings") {
+      await page.getByRole("button", { name: "Set up" }).click();
+      expect(await fits()).toBe(true);
+      await page.keyboard.press("Escape");
+    }
     await page.keyboard.press("Escape");
   }
 });

@@ -2,6 +2,7 @@
 
 use std::io::Cursor;
 
+use authenticator_core::setup_links;
 use image::{DynamicImage, GrayImage, ImageReader, Limits};
 
 /// Far larger than any screen, and small enough that a hostile file can't fill the memory.
@@ -67,7 +68,7 @@ fn codes(picture: &GrayImage) -> Vec<String> {
         .iter()
         .filter_map(|grid| grid.decode().ok())
         .map(|(_, text)| text)
-        .filter(|text| text.to_ascii_lowercase().starts_with("otpauth://"))
+        .filter(|text| !setup_links(text).is_empty())
         .collect()
 }
 
@@ -101,6 +102,8 @@ mod tests {
     fn finds_a_code_on_light_and_dark_pages() {
         assert_eq!(read_image(&picture(LINK, 0, 255)).unwrap(), [LINK]);
         assert_eq!(read_image(&picture(LINK, 240, 13)).unwrap(), [LINK]);
+        let google = "otpauth-migration://offline?data=CgA%3D";
+        assert_eq!(read_image(&picture(google, 0, 255)).unwrap(), [google]);
     }
 
     #[test]

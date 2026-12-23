@@ -12,7 +12,7 @@ extension, so you don't reach for your phone.
 
 | Folder | What it does |
 |---|---|
-| `crates/core` | Makes codes, reads setup links, matches sites, and keeps accounts in an encrypted file |
+| `crates/core` | Makes codes, reads setup links and other apps' exports, matches sites, keeps accounts in an encrypted file, and makes locked backups |
 | `crates/bridge` | Carries a request for a code from the browser to the app |
 | `app` | The desktop app: a [Tauri](https://tauri.app) window over the Rust core |
 | `extension` | Finds the code field on a page and fills it |

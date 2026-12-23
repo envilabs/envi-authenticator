@@ -1,10 +1,11 @@
 // Settings: the browser, the lock, the Envi account and removed codes.
 import { type ReactNode, useEffect, useState } from "react";
+import { when } from "./Backup";
 import { api, isMac, type Removed, says, type Settings, subtitle, title } from "./api";
 import { Badge } from "./Badge";
 import { Page } from "./Page";
 
-export function Preferences({ onBack }: { onBack: () => void }) {
+export function Preferences({ onBack, onBackup }: { onBack: () => void; onBackup: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [removed, setRemoved] = useState<Removed[]>([]);
   const [waiting, setWaiting] = useState(false);
@@ -49,6 +50,11 @@ export function Preferences({ onBack }: { onBack: () => void }) {
         <p className="note">Sync isn't ready yet. Your codes stay on this computer.</p>
       </section>
       <section>
+        <Setting name="Backup" problem={!!settings.backupProblem} about={settings.backupProblem ?? (settings.backup ? `Last saved ${when(settings.backup.savedAt)}` : "Off. If you lose this computer, you lose your codes.")}>
+          <button className="button" onClick={onBackup}>{settings.backup ? "Manage" : "Set up"}</button>
+        </Setting>
+      </section>
+      <section>
         <Setting name="Fill codes in the browser" about={browsers.length ? browsers.map((b) => b.name).join(", ") : "No supported browser found."}>
           <Switch on={connected} disabled={!browsers.length} label="Fill codes in the browser" onChange={(on) => run(() => api.connectBrowsers(on))} />
         </Setting>
@@ -80,10 +86,10 @@ export function Preferences({ onBack }: { onBack: () => void }) {
   );
 }
 
-function Setting({ name, about, children }: { name: string; about: string; children: ReactNode }) {
+function Setting({ name, about, problem, children }: { name: string; about: string; problem?: boolean; children: ReactNode }) {
   return (
     <div className="setting">
-      <span className="names"><b>{name}</b><span>{about}</span></span>
+      <span className="names"><b>{name}</b><span className={problem ? "problem" : undefined}>{about}</span></span>
       {children}
     </div>
   );

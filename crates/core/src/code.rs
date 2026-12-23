@@ -30,6 +30,11 @@ impl SetupKey {
         (!bytes.is_empty()).then(|| Self(Zeroizing::new(bytes)))
     }
 
+    /// A key that is already bytes, as in Google's transfer codes.
+    pub(crate) fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        (!bytes.is_empty()).then(|| Self(Zeroizing::new(bytes.to_vec())))
+    }
+
     /// The key as text, for an export the person asked for.
     pub fn reveal(&self) -> Zeroizing<String> {
         Zeroizing::new(BASE32_NOPAD.encode(&self.0))

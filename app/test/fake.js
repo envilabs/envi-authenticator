@@ -7,7 +7,7 @@ export function fakeApp({ names, locked = false, person = null }) {
   let made = names.length;
   const listeners = {};
   const calls = [];
-  const settings = { lock: locked, canLock: true, browsers: [{ name: "Chrome", connected: false }, { name: "Firefox", connected: false }], person, version: "0.1.0" };
+  const settings = { lock: locked, canLock: true, browsers: [{ name: "Chrome", connected: false }, { name: "Firefox", connected: false }], person, backup: null, backupProblem: null, version: "0.1.0" };
   const tell = (event) => (listeners[event] ?? []).forEach((run) => run({ event, payload: null }));
   const show = (a, i) => {
     const now = Math.floor(Date.now() / 1000);
@@ -19,19 +19,27 @@ export function fakeApp({ names, locked = false, person = null }) {
     return { issuer: url.searchParams.get("issuer") ?? "", name: decodeURIComponent(url.pathname.split(/[:/]/).pop()), sites: ["github.com"] };
   };
   const showDrafts = () => drafts.map((d, i) => show({ ...d, id: String(i) }, 50 + i));
-  const draft = (list) => ((drafts = list), showDrafts());
+  const draft = (list, notes = []) => ((drafts = list), { accounts: showDrafts(), notes, locked: false });
   const change = (a, d) => {
     if (d.site && !d.site.includes(".")) throw "That isn't a website we can use. Try something like github.com.";
     return { ...a, issuer: d.issuer, name: d.name, sites: d.site ? [d.site] : [] };
   };
   let endSignIn;
   const commands = {
-    codes: () => (locked ? { state: "locked" } : { state: "open", accounts: saved.map(show) }),
+    codes: () => (locked ? { state: "locked" } : { state: "open", accounts: saved.map(show), backup: !!settings.backup }),
     unlock: () => void (locked = false),
     lock: () => void ((locked = true), tell("changed")),
     copy: () => false,
     read_screen: () => { throw "No setup QR code on the screen. Make sure all of it is visible, then try again."; },
     read_image: () => draft([{ issuer: "GitHub", name: "from a picture", sites: ["github.com"] }]),
+    read_file: () => ({ accounts: [], notes: [], locked: true }),
+    open_backup: ({ password }) => {
+      if (password !== "correct horse battery") throw "That password doesn't open this backup.";
+      return draft([["GitHub", "one"], ["Stripe", "two"]].map(([issuer, name]) => ({ issuer, name, sites: [] })), ["3 you already have."]);
+    },
+    start_backup: () => ((settings.backup = { file: "/Users/ada/Library/Mobile Documents/Backups/Envi Authenticator.envibackup", savedAt: Date.now() / 1000 }), true),
+    stop_backup: () => void (settings.backup = null),
+    export: () => true,
     read_text: ({ text }) => {
       if (text.includes("otpauth://")) return draft(text.split(/\s+/).filter(Boolean).map(read));
       if (/[^A-Z2-7 ]/i.test(text)) throw "That isn't a setup key. It has only letters and the digits 2 to 7.";
@@ -70,7 +78,7 @@ export function fakeApp({ names, locked = false, person = null }) {
     sign_out: () => void (settings.person = null),
     hide: () => {},
   };
-  window.fake = { calls, tell, signIn: (p) => endSignIn(p) };
+  window.fake = { calls, tell, settings, signIn: (p) => endSignIn(p) };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
   window.__TAURI_INTERNALS__ = {
     transformCallback: (run) => run,

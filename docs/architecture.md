@@ -136,6 +136,26 @@ if a single bit was changed.
 **Binding.** Each item is sealed together with its own id and version number. If someone swaps two items, or puts an
 old copy back under a new number, opening it fails. Without this, a dishonest server could shuffle items unseen.
 
+### The backup
+
+The vault's key never leaves this computer, so a copy of the vault file alone is useless anywhere else. The backup is a
+separate file that opens on any computer with a password the person chose.
+
+1. Argon2id turns the password and 16 random bytes into a key. It uses 64 MB of memory and three rounds, so guessing is
+   slow.
+2. The key locks the list of accounts with XChaCha20-Poly1305, the same as the vault.
+3. The system's key store keeps the key, never the password. That is how the file can be updated after every change
+   without asking again.
+
+The app replaces the file in one step, so a crash never leaves half of one. It refuses to write over a backup it didn't
+make, because two computers sharing one file would wipe each other's codes. An empty list never replaces a full backup.
+
+Restoring and importing go through the same screen as adding a code. `import.rs` reads setup links, Google's transfer QR
+codes, and exports from 2FAS, Aegis, Proton, Bitwarden and Ente. It counts what it can't read and says so.
+
+`crates/core/test/first.envibackup` was made by the first version of this format. A test opens it, so a later change
+can't quietly lock people out of old backups.
+
 ## 5. How sync stays private
 
 The API is a post office for locked boxes. It knows you have twelve items and when they changed. It does not know

@@ -23,7 +23,7 @@ export function Page({ title, onBack, action, children }: { title: string; onBac
   );
 }
 
-export function Field({ label, value, onChange, ...rest }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean }) {
+export function Field({ label, value, onChange, ...rest }: { label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string; autoFocus?: boolean }) {
   return (
     <label className="field">
       <span>{label}</span>
