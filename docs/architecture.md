@@ -2,7 +2,7 @@
 
 This explains the design from the ground up. No background in security is needed.
 
-Status: we are building the first version. Section 8 says which parts exist. Sections 5 to 7 are planned, not built.
+Status: we are building the first version. Section 8 says which parts exist. Sections 5 and 7 are planned, not built.
 
 ## 1. What a sign-in code really is
 
@@ -60,7 +60,7 @@ flowchart LR
 | Part | Job | Sees setup keys? |
 |---|---|---|
 | Rust core | Makes codes, locks and unlocks the vault | **Yes, the only part that does** |
-| Window (React) | Shows the list, search and settings | No |
+| Window (React) | Shows the list, search and settings | Only one you type or paste, on its way to Rust |
 | Browser extension | Finds the code field and fills it | No |
 | Bridge | Carries messages between browser and app | No |
 | Authenticator API | Stores locked items and passes them to your other devices | No |
@@ -71,8 +71,9 @@ flowchart LR
 Tauri splits an app in two. The window is a web page, drawn by the browser engine already on your system. Behind it
 is a Rust program. The window can only ask Rust for things we have allowed.
 
-Web pages are where most mistakes happen, because they show text that came from somewhere else. So the window never
-gets a setup key. If someone found a hole in it, they could read codes on screen but could not take the keys.
+Web pages are where most mistakes happen, because they show text that came from somewhere else. So Rust
+never gives the window a saved setup key. If someone found a hole in it, they could read codes on screen but could not
+take the keys. A key you type or paste passes through the window once, on its way in.
 
 ## 3. How a code reaches the sign-in page
 
@@ -98,7 +99,7 @@ program is our bridge. The browser only lets our own extension start it.
 
 **Why a separate bridge?** The browser starts a new copy each time. The app is already running with the vault
 unlocked. So the bridge only forwards messages to the app through a private channel that other users of the computer
-cannot open.
+cannot open. It isn't a second download: the app's own program acts as the bridge when a browser starts it.
 
 **What protects you:**
 
@@ -122,8 +123,12 @@ System key store  --holds-->  Vault key  --unlocks-->  Item, Item, Item ...
 ```
 
 1. Each account in your list is one **item**: name, site and setup key together, locked with the vault key.
-2. The vault key will be kept in the system's own key store: Keychain on Mac, Credential Manager on Windows, Secret
-   Service on Linux. Touch ID or Windows Hello will guard opening the app.
+2. The vault key is kept in the system's own key store: Keychain on Mac, Credential Manager on Windows, Secret
+   Service on Linux.
+
+**The lock.** On Mac and Windows you can also ask for Touch ID, Windows Hello or your password before the app shows
+anything. Locking drops the vault key from the app's memory. It keeps out someone who sits down at your computer. It
+does not stop a program already running as you, which could ask the key store itself. Linux has no lock yet.
 
 **Sealing.** We use XChaCha20-Poly1305, a widely used method that does two jobs. It hides the contents, and it notices
 if a single bit was changed.
@@ -175,6 +180,10 @@ The app is a public program, so it cannot hide a password of its own. It signs i
 a random secret for each attempt, sends only its fingerprint first, and shows the secret at the end. A stolen sign-in
 code is useless without it.
 
+The browser hands the result to a small listener that the app opens on your own computer for that one attempt.
+
+Signing in is optional and is only for sync, which isn't built yet. Until then it changes nothing about your codes.
+
 ## 7. Sharing a code
 
 A teammate's app needs the setup key to make codes. So sharing locks that one key with the teammate's public key,
@@ -190,12 +199,12 @@ someone out fully, set up two-step sign-in on that site again.
 | `crates/core` | Codes, links, site matching, the vault | Built and tested |
 | `crates/bridge` | The program the browser starts, and its channel to the app | Built and tested |
 | `extension` | Browser extension | Built and tested |
-| `app` | Tauri app: window and tray | Next |
+| `app` | Tauri app: window, tray, lock and sign-in | Built and tested, not released |
 | `api` | Cloudflare Worker and database for sync | Later |
 
 ## 9. Rules for anyone changing this
 
-1. A setup key never leaves `crates/core`, except when you export or share on purpose.
+1. A saved setup key never leaves Rust, except when you export or share on purpose.
 2. A setup key can never be printed. Its type has no way to show itself, so it cannot end up in a log.
 3. Use well-known libraries for locking. Never write our own.
 4. When unsure, refuse. A wrong match is worse than no match.

@@ -8,3 +8,4 @@ test-results/
 .dev.vars
 .wrangler/
 .DS_Store
+app/src-tauri/gen/

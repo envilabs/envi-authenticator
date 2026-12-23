@@ -98,6 +98,16 @@ impl Account {
         make(&self.key, self.algorithm, self.digits, self.period, now)
     }
 
+    /// How many seconds each code lasts.
+    pub fn period(&self) -> u64 {
+        self.period
+    }
+
+    /// True when both make the same codes, whatever they are called.
+    pub fn same_key(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+
     /// True when a page at this address may be given a code from this account.
     pub fn fits(&self, page: &Url) -> bool {
         self.sites.iter().any(|site| site.covers(page))
