@@ -6,7 +6,6 @@
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev --port 8790",
     "test:app": "bun test/with-app.ts",
     "typecheck": "tsc --noEmit",
-    "deploy:staging": "wrangler d1 migrations apply DB --remote --env staging && wrangler deploy --env staging",
     "deploy:production": "wrangler d1 migrations apply DB --remote --env production && wrangler deploy --env production"
   },
   "devDependencies": {

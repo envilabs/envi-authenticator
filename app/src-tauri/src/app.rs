@@ -143,20 +143,16 @@ impl App {
     }
 }
 
-/// Envi's sign-in page, its API, and the sync server. Development builds use staging, or any address given to them.
+/// Envi's sign-in page, its API, and the sync server. Development builds can be given other addresses.
 fn envi() -> (String, String, String) {
-    if !cfg!(debug_assertions) {
-        return (
-            "https://auth.envisecrets.com".into(),
-            "https://api.auth.envisecrets.com".into(),
-            "https://api.authenticator.envisecrets.com".into(),
-        );
-    }
-    let from = |name: &str, usual: &str| std::env::var(name).unwrap_or_else(|_| usual.into());
+    let from = |name: &str, usual: &str| {
+        let given = if cfg!(debug_assertions) { std::env::var(name).ok() } else { None };
+        given.unwrap_or_else(|| usual.into())
+    };
     (
-        from("ENVI_AUTH_URL", "https://staging.auth.envisecrets.com"),
-        from("ENVI_AUTH_API_URL", "https://api.staging.auth.envisecrets.com"),
-        from("ENVI_AUTHENTICATOR_API_URL", "https://api.staging.authenticator.envisecrets.com"),
+        from("ENVI_AUTH_URL", "https://auth.envisecrets.com"),
+        from("ENVI_AUTH_API_URL", "https://api.auth.envisecrets.com"),
+        from("ENVI_AUTHENTICATOR_API_URL", "https://api.authenticator.envisecrets.com"),
     )
 }
 

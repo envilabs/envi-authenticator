@@ -245,7 +245,7 @@ someone out fully, set up two-step sign-in on that site again.
 | `crates/bridge` | The program the browser starts, and its channel to the app | Built and tested |
 | `extension` | Browser extension | Built and tested |
 | `app` | Tauri app: window, tray, lock and sign-in | Built and tested, not released |
-| `api` | Cloudflare Worker and database for sync | Built and tested, not deployed |
+| `api` | Cloudflare Worker and database for sync | Running at `api.authenticator.envisecrets.com` |
 
 ## 9. Rules for anyone changing this
 
