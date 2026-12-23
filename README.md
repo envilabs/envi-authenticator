@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/logo-dark.svg">
+  <img src="brand/logo.svg" width="72" height="72" alt="">
+</picture>
+
 # Envi Authenticator
 
 A free, open-source app for sign-in codes on Mac, Windows and Linux. Codes fill themselves in through a browser

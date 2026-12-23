@@ -252,7 +252,7 @@ fn reply(mut browser: TcpStream, signed_in: bool) {
     let _ = write!(
         browser,
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
-         Referrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; \
+         Referrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'; \
          script-src 'unsafe-inline'\r\nConnection: close\r\n\r\n{page}",
         page.len()
     );
