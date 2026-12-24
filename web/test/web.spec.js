@@ -282,3 +282,18 @@ test("the desktop app lets the web app in", async ({ browser }) => {
   // The same key makes the same code on both, unless the half minute just ended.
   if (there[1] === String(Math.floor(Date.now() / 30_000))) expect(codes.map((c) => c.replace(" ", "")).join()).toBe(there[2]);
 });
+
+test("the steps for the home screen fit every iPhone", async ({ browser }) => {
+  for (const [width, height] of [[320, 548], [375, 553], [390, 664], [430, 740], [844, 340]]) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1" });
+    const page = await context.newPage();
+    await page.goto("/");
+    const box = (what) => page.locator(what).boundingBox();
+    const [top, card, heading, steps] = [await box(".welcome-top"), await box(".hero"), await box("h1"), await box(".install-steps")];
+    const beside = card.x >= heading.x + heading.width;
+    expect(card.y, `${width}: the card is below the logo`).toBeGreaterThanOrEqual(top.y + top.height);
+    if (!beside) expect(heading.y, `${width}: the heading is below the card`).toBeGreaterThanOrEqual(card.y + card.height);
+    expect(steps.y + steps.height, `${width}: every step shows`).toBeLessThanOrEqual(height);
+    await context.close();
+  }
+});

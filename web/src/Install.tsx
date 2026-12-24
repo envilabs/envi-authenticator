@@ -43,8 +43,8 @@ const Share = () => (
 );
 
 export const Steps = () => (
-  <ol className="steps">
-    <li>Tap <Share /> in Safari's toolbar.</li>
+  <ol className="install-steps">
+    <li>Tap <Share /> in Safari. If you don't see it, tap <b>•••</b> first.</li>
     <li>Choose <b>Add to Home Screen</b>.</li>
     <li>Open Authenticator from there and sign in.</li>
   </ol>
