@@ -5,7 +5,6 @@ import { api, says } from "../../app/src/api";
 import { App, Notice } from "../../app/src/App";
 import { TurnOn } from "../../app/src/Sync";
 import "../../app/src/styles.css";
-import { Camera } from "./Camera";
 import type { Here } from "./core.worker";
 import { here } from "./host";
 import { InstallSetting } from "./Install";
@@ -20,7 +19,7 @@ function Web() {
 
   if (problem) return <Notice heading="The app couldn't start" text={problem} action="Try again" onAction={load} />;
   if (!now) return null;
-  if (now.ready) return <><App extra={<InstallSetting />} /><Camera /></>;
+  if (now.ready) return <App extra={<InstallSetting />} />;
   if (!now.person) return <Welcome />;
   // Signed in, but this browser has no codes yet.
   return <TurnOn onBack={() => void api.signOut()} onDone={() => {

@@ -153,6 +153,13 @@ make, because two computers sharing one file would wipe each other's codes. An e
 Restoring and importing go through the same screen as adding a code. `import.rs` reads setup links, Google's transfer QR
 codes, and exports from 2FAS, Aegis, Proton, Bitwarden and Ente. It counts what it can't read and says so.
 
+`foreign.rs` opens the password-locked exports of Ente Auth and Proton Authenticator. Ente's lock can ask for 1 GB of
+memory, so a phone may refuse it and say so. Microsoft and Salesforce offer no export, so `Import.tsx` explains how to
+set up each site again.
+
+The camera reads QR codes too, on a computer as well as on a phone. Google Authenticator shows its transfer codes on the
+phone, and this is how they reach a computer. Pictures are read on the device and dropped.
+
 `crates/core/test/first.envibackup` was made by the first version of this format. A test opens it, so a later change
 can't quietly lock people out of old backups.
 

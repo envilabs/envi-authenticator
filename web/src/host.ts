@@ -3,7 +3,8 @@
 import type { Codes, Read } from "../../app/src/api";
 import type { Here } from "./core.worker";
 import { canLock, makePasskey, type Passkey, usePasskey } from "./passkey";
-import { grey, pictureOf, screenPicture } from "./pictures";
+import { grey, type Points } from "../../app/src/picture";
+import { pictureOf, screenPicture } from "./pictures";
 
 export const onWeb = true;
 export const touch = matchMedia("(pointer: coarse)").matches;
@@ -48,21 +49,13 @@ async function secret() {
 
 async function readPicture(picture: ImageBitmap | null, nothing: string): Promise<Read> {
   if (!picture) throw nothing;
-  const found = await readFrame(picture);
+  const found = await readPoints(grey(picture));
   if (!found) throw nothing;
   return found;
 }
 
 /** Null when there is no setup QR code in it. */
-export const readFrame = (picture: ImageBitmap | HTMLVideoElement) => {
-  const args = grey(picture);
-  return ask<Read | null>("read_picture", args, [args.picture.buffer]);
-};
-
-// The camera is a screen of its own (Camera.tsx). It opens when this is set.
-export type Scan = { done: (read: Read) => void; failed: (problem: string) => void };
-let openCamera: ((scan: Scan) => void) | undefined;
-export const onCamera = (open: typeof openCamera) => void (openCamera = open);
+export const readPoints = (points: Points) => ask<Read | null>("read_picture", points, [points.picture.buffer]);
 
 let shown: Codes | null = null;
 
@@ -77,10 +70,7 @@ const here_: Record<string, (args: any) => unknown> = {
     return false;
   },
   copy_text: ({ text }) => navigator.clipboard.writeText(text).catch(() => { throw "Couldn't copy it. Try again."; }),
-  read_screen: async () => {
-    if (touch) return new Promise<Read>((done, failed) => openCamera!({ done, failed }));
-    return readPicture(await screenPicture(), "There's no setup QR code there. Choose the tab or window that shows it, with all of it visible.");
-  },
+  read_screen: async () => readPicture(await screenPicture(), "There's no setup QR code there. Choose the tab or window that shows it, with all of it visible."),
   read_image: async (bytes: Uint8Array<ArrayBuffer>) => readPicture(await pictureOf(new Blob([bytes])), "There's no setup QR code in that image."),
   read_file: (bytes: Uint8Array) => ask("read_file", { bytes }),
   unlock: async () => ask("unlock", { secret: await secret() }),

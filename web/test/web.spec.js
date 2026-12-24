@@ -222,10 +222,44 @@ test("a QR code is read from a picture and from the camera", async () => {
     }, encode(link("picture", "GEZDGNBVGY3TQOJQ"), { border: 4 }));
     await page.locator("input[type=file]").setInputFiles({ name: "code.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
     await expect(page.getByLabel("Account")).toHaveValue("picture");
+    await page.getByLabel("Back").click();
+    await page.getByRole("button", { name: "Move from another app" }).click();
+    await page.getByRole("button", { name: "Microsoft Authenticator" }).click();
+    await page.getByRole("button", { name: "Scan with the camera" }).click();
+    await expect(page.getByText("You already have this one.")).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("heading", { name: "Microsoft Authenticator" })).toBeVisible();
     expect(page.problems).toEqual([]);
   } finally {
     await browser.close();
   }
+});
+
+test("codes come in from locked Ente and Proton exports", async ({ browser }) => {
+  const page = await device(browser, someone());
+  await first(page);
+  for (const [app, file, notes] of [["Ente Auth", "ente.json", ["1 code uses", "1 in the other app's trash"]], ["Proton Authenticator", "proton.json", []]]) {
+    if (await page.getByLabel("Add a code").isVisible()) await page.getByLabel("Add a code").click();
+    await page.getByRole("button", { name: "Move from another app" }).click();
+    await page.getByRole("button", { name: app }).click();
+    await expect(page.getByRole("heading", { name: app })).toBeVisible();
+    await page.locator("input[type=file]").setInputFiles(resolve("../crates/core/test", file));
+    await expect(page.getByRole("heading", { name: `Open your ${app} export` })).toBeVisible();
+    await page.getByLabel(/password/).fill("wrong");
+    await page.getByRole("button", { name: "Open export" }).click();
+    await expect(page.getByRole("alert")).toHaveText("That password doesn't open this export.");
+    await page.getByLabel(/password/).fill("a password");
+    await page.getByRole("button", { name: "Open export" }).click();
+    if (app === "Ente Auth") {
+      for (const note of notes) await expect(page.getByText(note)).toBeVisible();
+      await page.getByRole("button", { name: "Save code" }).click();
+      await expect(names(page)).toHaveText(["ada"]);
+    } else {
+      // The same key as before, so there is nothing new to save.
+      await expect(page.getByRole("alert")).toHaveText("You already have this one.");
+    }
+  }
+  expect(page.problems).toEqual([]);
 });
 
 test("the desktop app lets the web app in", async ({ browser }) => {

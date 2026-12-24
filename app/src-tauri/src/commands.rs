@@ -32,6 +32,7 @@ pub fn all() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         copy,
         read_text,
         read_image,
+        read_picture,
         read_screen,
         read_file,
         open_backup,
@@ -125,6 +126,24 @@ fn read_text(app: Shared, text: String) -> Result<Read, String> {
 fn read_image(app: Shared, request: Request) -> Result<Read, String> {
     let InvokeBody::Raw(bytes) = request.body() else { return Err("That file isn't an image.".into()) };
     app.drafts().read_links(&scan::read_image(bytes)?.join("\n"), &app.accounts()?, now())
+}
+
+/// Looks for setup QR codes in a grey picture from the camera. Nothing found is no error, because a camera keeps trying.
+#[tauri::command(async)]
+fn read_picture(app: Shared, request: Request) -> Result<Option<Read>, String> {
+    let InvokeBody::Raw(points) = request.body() else { return Err("That picture can't be read.".into()) };
+    let side = |name: &str| request.headers().get(name)?.to_str().ok()?.parse::<usize>().ok();
+    let (Some(width), Some(height)) = (side("width"), side("height")) else {
+        return Err("That picture can't be read.".into());
+    };
+    if width.checked_mul(height) != Some(points.len()) {
+        return Err("That picture can't be read.".into());
+    }
+    let links = authenticator_core::read_qr(width, height, points.clone());
+    if links.is_empty() {
+        return Ok(None);
+    }
+    app.drafts().read_links(&links.join("\n"), &app.accounts()?, now()).map(Some)
 }
 
 #[tauri::command(async)]
@@ -524,7 +543,7 @@ pub mod tests {
         drop((app, old));
 
         let app = start(new.path());
-        assert!(read(&app, &std::fs::read(&file).unwrap()).unwrap().locked);
+        assert!(read(&app, &std::fs::read(&file).unwrap()).unwrap().locked.is_some());
         assert!(unlock_file(&app, "wrong password").is_err());
         assert_eq!(unlock_file(&app, PASSWORD).unwrap().accounts.len(), 2);
         save_drafts(&app);
@@ -552,7 +571,8 @@ pub mod tests {
     /// The window's own tests use a stand-in for this side, so they can't notice a command that is missing here.
     #[test]
     fn the_window_calls_only_what_exists() {
-        let (window, here) = (include_str!("../../src/api.ts"), include_str!("commands.rs"));
+        let window = [include_str!("../../src/api.ts"), include_str!("../../src/host.ts")].concat();
+        let here = include_str!("commands.rs");
         let offered = here.split("generate_handler![").nth(1).unwrap().split(']').next().unwrap();
         let mut offered: Vec<_> = offered.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
         let mut called: Vec<_> = window

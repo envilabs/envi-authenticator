@@ -88,8 +88,8 @@ export function Backup({ onBack }: { onBack: () => void }) {
   );
 }
 
-// Asks for the password of a backup file that was just chosen.
-export function OpenBackup({ onBack, onRead }: { onBack: () => void; onRead: (read: Awaited<ReturnType<typeof api.openBackup>>) => void }) {
+// Asks for the password of a file that was just chosen: our own backup, or an export from another app.
+export function OpenBackup({ from, onBack, onRead }: { from: string; onBack: () => void; onRead: (read: Awaited<ReturnType<typeof api.openBackup>>) => void }) {
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,12 +104,13 @@ export function OpenBackup({ onBack, onRead }: { onBack: () => void; onRead: (re
       setBusy(false);
     }
   }
+  const ours = from === "Envi Authenticator";
   return (
-    <Page title="Open your backup" onBack={onBack}>
+    <Page title={ours ? "Open your backup" : `Open your ${from} export`} onBack={onBack}>
       <form onSubmit={open}>
-        <Field label="Backup password" type="password" value={password} onChange={setPassword} autoFocus />
+        <Field label={ours ? "Backup password" : "The password you chose for the export"} type="password" value={password} onChange={setPassword} autoFocus />
         <p className="problem" role="alert">{problem}</p>
-        <button className="button accent" disabled={busy || !password}>Open backup</button>
+        <button className="button accent" disabled={busy || !password}>{busy ? "Opening" : ours ? "Open backup" : "Open export"}</button>
       </form>
     </Page>
   );

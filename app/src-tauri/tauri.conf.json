@@ -48,6 +48,7 @@
     "copyright": "Envi",
     "macOS": {
       "signingIdentity": "-",
+      "entitlements": "Entitlements.plist",
       "dmg": {
         "background": "icons/installer.png",
         "windowSize": {

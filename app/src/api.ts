@@ -1,5 +1,6 @@
 // Everything the window can ask the app for. Setup keys stay on the app's side.
-import { invoke, listen } from "@host";
+import { invoke, listen, readPoints } from "@host";
+import { grey } from "./picture";
 
 export { onWeb, touch } from "@host";
 
@@ -16,8 +17,8 @@ export type Account = {
   expires: number;
 };
 export type Codes = { state: "open"; accounts: Account[]; backup: boolean } | { state: "locked" };
-/** What was read. `locked` means a backup file that needs its password first. */
-export type Read = { accounts: Account[]; notes: string[]; locked: boolean };
+/** What was read. `locked` is the app that made a file which needs its password first. */
+export type Read = { accounts: Account[]; notes: string[]; locked: string | null };
 export type Synced = { on: boolean; syncedAt: number | null; problem: string | null };
 export type Begin = { state: "first"; recoveryKey: string } | { state: "join"; code: string };
 export type Place = { file: string; savedAt: number };
@@ -51,6 +52,11 @@ export const api = {
   readFile: async (file: Blob) => {
     if (file.size > 20_000_000) throw "That file is too large.";
     return read(file.type.startsWith("image/") ? invoke("read_image", await bytes(file)) : invoke("read_file", await bytes(file)));
+  },
+  /** Null when there is no setup QR code in the picture. */
+  readFrame: async (video: HTMLVideoElement) => {
+    const found = await readPoints(grey(video));
+    return found && read(Promise.resolve(found));
   },
   openBackup: (password: string) => read(invoke("open_backup", { password })),
   readScreen: () => read(invoke("read_screen")),

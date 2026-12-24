@@ -3,14 +3,16 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Add } from "./Add";
 import { api, type Codes, isMac, type Read, says, title } from "./api";
 import { Backup, OpenBackup } from "./Backup";
+import { Camera } from "./Camera";
 import { Confirm, EditAccount } from "./Details";
 import { Home } from "./Home";
 import { Mark } from "./icons";
+import { Import } from "./Import";
 import { Preferences } from "./Preferences";
 import { Sync } from "./Sync";
 import { SignOut } from "./SignOut";
 
-type Screen = { at: "home" } | { at: "add" } | { at: "confirm"; read: Read } | { at: "open backup" } | { at: "backup" } | { at: "sync" } | { at: "edit"; id: string } | { at: "settings" } | { at: "sign out" };
+type Screen = { at: "home" } | { at: "add" } | { at: "confirm"; read: Read } | { at: "open backup"; from: string } | { at: "import" } | { at: "backup" } | { at: "sync" } | { at: "edit"; id: string } | { at: "settings" } | { at: "sign out" };
 type Toast = { text: string; action?: { name: string; run: () => void } };
 
 /** `extra` is something more for Settings. */
@@ -64,7 +66,7 @@ export function App({ extra }: { extra?: ReactNode }) {
   }, [toast]);
 
   const open = codes?.state === "open";
-  const read = useCallback((read: Read) => setScreen(read.locked ? { at: "open backup" } : { at: "confirm", read }), []);
+  const read = useCallback((read: Read) => setScreen(read.locked ? { at: "open backup", from: read.locked } : { at: "confirm", read }), []);
 
   // A file or setup link can be pasted or dropped anywhere.
   useEffect(() => {
@@ -118,7 +120,9 @@ export function App({ extra }: { extra?: ReactNode }) {
         if (!codes.backup) setToast({ text: "Saved on this computer only", action: { name: "Back up", run: () => setScreen({ at: "backup" }) } });
       }} />;
   } else if (screen.at === "open backup") {
-    view = <OpenBackup onBack={() => { api.forgetDrafts(); setScreen({ at: "add" }); }} onRead={read} />;
+    view = <OpenBackup from={screen.from} onBack={() => { api.forgetDrafts(); setScreen({ at: "add" }); }} onRead={read} />;
+  } else if (screen.at === "import") {
+    view = <Import onBack={() => setScreen({ at: "add" })} onRead={read} />;
   } else if (screen.at === "backup") {
     view = <Backup onBack={() => setScreen({ at: "settings" })} />;
   } else if (screen.at === "settings") {
@@ -133,7 +137,7 @@ export function App({ extra }: { extra?: ReactNode }) {
       setToast({ text: `${title(a)} removed`, action: { name: "Undo", run: () => api.restore(a.id).catch((p) => setToast({ text: says(p) })) } });
     }} />;
   } else if (screen.at === "add" || !accounts.length) {
-    view = <Add first={!accounts.length} onBack={home} onSettings={() => setScreen({ at: "settings" })} onRead={read} />;
+    view = <Add first={!accounts.length} onBack={home} onSettings={() => setScreen({ at: "settings" })} onImport={() => setScreen({ at: "import" })} onRead={read} />;
   } else {
     view = <Home accounts={accounts} chosen={chosen} choose={setChosen} onAdd={() => setScreen({ at: "add" })}
       onEdit={(a) => setScreen({ at: "edit", id: a.id })} onSettings={() => setScreen({ at: "settings" })} onProblem={(text) => setToast({ text })} />;
@@ -141,6 +145,7 @@ export function App({ extra }: { extra?: ReactNode }) {
   return (
     <>
       {view}
+      <Camera />
       {toast && (
         <div className="toast" role="status">
           <span>{toast.text}</span>

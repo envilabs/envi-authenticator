@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::account::Account;
 use crate::backup::{BackupKey, is_backup};
 use crate::code::SetupKey;
+use crate::foreign::ForeignExport;
 use crate::import::{import, setup_links};
 use crate::known::usual_site;
 use crate::site::Site;
@@ -46,8 +47,8 @@ impl Shown {
 pub struct Read {
     pub accounts: Vec<Shown>,
     pub notes: Vec<String>,
-    /// This is a backup that needs its password first.
-    pub locked: bool,
+    /// The file needs its password first. This is the app that made it.
+    pub locked: Option<&'static str>,
 }
 
 /// The parts of an account a person can change.
@@ -77,8 +78,13 @@ impl Details {
 #[derive(Default)]
 pub struct Drafts {
     accounts: Vec<Account>,
-    /// A backup file waiting for its password.
-    locked_file: Option<Vec<u8>>,
+    /// A file waiting for its password.
+    locked_file: Option<LockedFile>,
+}
+
+enum LockedFile {
+    Ours(Vec<u8>),
+    Foreign(ForeignExport),
 }
 
 impl Drafts {
@@ -101,18 +107,31 @@ impl Drafts {
     /// Reads our own backup, or what another app exported.
     pub fn read_file(&mut self, bytes: &[u8], saved: &[Account], now: u64) -> Result<Read, String> {
         if is_backup(bytes) {
-            self.locked_file = Some(bytes.to_vec());
-            return Ok(Read { locked: true, ..Read::default() });
+            self.locked_file = Some(LockedFile::Ours(bytes.to_vec()));
+            return Ok(Read { locked: Some("Envi Authenticator"), ..Read::default() });
         }
         // Some Windows apps put a mark at the start of text files.
         let text = std::str::from_utf8(bytes).map_err(|_| "There are no codes in that file.")?;
-        self.read_links(text.trim_start_matches('\u{feff}'), saved, now)
+        let text = text.trim_start_matches('\u{feff}');
+        if let Some(export) = ForeignExport::read(text) {
+            let locked = Some(export.app());
+            self.locked_file = Some(LockedFile::Foreign(export));
+            return Ok(Read { locked, ..Read::default() });
+        }
+        self.read_links(text, saved, now)
     }
 
     pub fn open_backup(&mut self, password: &str, saved: &[Account], now: u64) -> Result<Read, String> {
-        let file = self.locked_file.as_ref().ok_or("This took too long. Choose the backup again.")?;
-        let accounts = BackupKey::open(file, password).map_err(|e| e.to_string())?;
-        let read = self.hold(accounts, vec![], saved, now)?;
+        let read = match self.locked_file.as_ref().ok_or("This took too long. Choose the file again.")? {
+            LockedFile::Ours(file) => {
+                let accounts = BackupKey::open(file, password).map_err(|e| e.to_string())?;
+                self.hold(accounts, vec![], saved, now)?
+            }
+            LockedFile::Foreign(export) => {
+                let text = export.open(password).map_err(|e| e.to_string())?;
+                self.read_links(&text, saved, now)?
+            }
+        };
         self.locked_file = None;
         Ok(read)
     }
@@ -141,6 +160,9 @@ impl Drafts {
                 }
             });
         }
+        if found.trashed > 0 {
+            notes.push(format!("{} in the other app's trash, left out.", found.trashed));
+        }
         self.hold(found.accounts, notes, saved, now)
     }
 
@@ -165,7 +187,7 @@ impl Drafts {
             notes.push(format!("{} you already have.", read - new.len()));
         }
         self.accounts = new;
-        Ok(Read { accounts: self.shown(now), notes, locked: false })
+        Ok(Read { accounts: self.shown(now), notes, locked: None })
     }
 
     pub fn shown(&self, now: u64) -> Vec<Shown> {
@@ -190,5 +212,28 @@ impl Drafts {
 
     pub fn clear(&mut self) {
         *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_locked_export_from_another_app() {
+        for (file, app, notes) in [
+            (include_bytes!("../test/ente.json").as_slice(), "Ente Auth", 2),
+            (include_bytes!("../test/proton.json").as_slice(), "Proton Authenticator", 1),
+        ] {
+            let mut drafts = Drafts::default();
+            let read = drafts.read_file(file, &[], 0).unwrap();
+            assert_eq!((read.locked, read.accounts.len()), (Some(app), 0));
+            assert!(drafts.open_backup("wrong", &[], 0).is_err());
+            // A wrong password can be tried again.
+            let read = drafts.open_backup("a password", &[], 0).unwrap();
+            assert_eq!((read.locked, read.notes.len()), (None, notes));
+            assert_eq!((read.accounts.len(), read.accounts[0].issuer.as_str()), (1, "GitHub"));
+            assert!(drafts.open_backup("a password", &[], 0).is_err(), "the file is let go once it is open");
+        }
     }
 }

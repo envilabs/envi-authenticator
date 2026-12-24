@@ -14,6 +14,8 @@ use crate::code::{Algorithm, SetupKey};
 pub struct Import {
     pub accounts: Vec<Account>,
     pub skipped: usize,
+    /// Codes that were in the other app's trash. Those stay behind.
+    pub trashed: usize,
     /// Google splits a large transfer over several QR codes. This one is number `.0` of `.1`.
     pub part: Option<(u64, u64)>,
     problem: Option<LinkError>,
@@ -53,6 +55,10 @@ impl Import {
     }
 
     fn link(&mut self, link: &str) {
+        if in_trash(link) {
+            self.trashed += 1;
+            return;
+        }
         if !starts_with(link, "otpauth-migration://") {
             return self.add(Account::from_link(link));
         }
@@ -95,6 +101,8 @@ pub fn import(text: &str) -> Result<Import, ImportError> {
                 strings(&json, &mut |s| {
                     if is_link(s) {
                         found.link(s);
+                    } else if starts_with(s, "steam://") {
+                        found.add(Err(LinkError::Unsupported));
                     }
                 });
             }
@@ -120,6 +128,13 @@ pub fn setup_links(text: &str) -> Vec<&str> {
 
 fn is_link(text: &str) -> bool {
     starts_with(text, "otpauth://") || starts_with(text, "otpauth-migration://")
+}
+
+/// Ente Auth exports what is in its trash too, and marks it in the link.
+fn in_trash(link: &str) -> bool {
+    let Ok(url) = Url::parse(link.trim()) else { return false };
+    let shown = url.query_pairs().find(|(k, _)| k == "codeDisplay").map(|(_, v)| v.into_owned());
+    shown.and_then(|v| serde_json::from_str::<Value>(&v).ok()).is_some_and(|v| v["trashed"] == Value::Bool(true))
 }
 
 fn starts_with(text: &str, start: &str) -> bool {
@@ -372,6 +387,20 @@ mod tests {
         let links = r#"{"version":1,"entries":[{"content":{"uri":"otpauth:\/\/totp\/a?secret=JBSWY3DPEHPK3PXP\u0026issuer=Proton","name":"a"}}],
             "items":[{"login":{"totp":"otpauth://totp/b?secret=JBSWY3DPEHPK3PXP"}}]}"#;
         assert_eq!(names(&import(links).unwrap()), [("Proton", "a"), ("", "b")]);
+    }
+
+    #[test]
+    fn leaves_entes_trash_and_steam_behind() {
+        let ente = format!(
+            "{LINK}&codeDisplay=%7B%22trashed%22%3Afalse%7D\n{LINK}&codeDisplay=%7B%22trashed%22%3Atrue%2C%22note%22%3A%22%22%7D\n"
+        );
+        let found = import(&ente).unwrap();
+        assert_eq!((found.accounts.len(), found.trashed, found.skipped), (1, 1, 0));
+        let proton = format!(
+            r#"{{"version":1,"entries":[{{"content":{{"uri":"{LINK}"}}}},{{"content":{{"uri":"steam://JBSW"}}}}]}}"#
+        );
+        let found = import(&proton).unwrap();
+        assert_eq!((found.accounts.len(), found.skipped), (1, 1));
     }
 
     #[test]

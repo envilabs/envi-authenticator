@@ -1,13 +1,18 @@
-// Looks for a setup QR code with the camera. Pictures go straight to the reader in this browser and nowhere else.
+// Looks for a setup QR code with the camera. Pictures go straight to the reader on this device and nowhere else.
 import { useEffect, useRef, useState } from "react";
-import { says } from "../../app/src/api";
-import { onCamera, readFrame, type Scan } from "./host";
+import { api, onWeb, type Read, says } from "./api";
+
+type Scan = { done: (read: Read) => void; failed: (problem: string) => void };
+let open: ((scan: Scan) => void) | undefined;
+
+/** Opens the camera over the app. An empty problem means the person closed it. */
+export const readCamera = () => new Promise<Read>((done, failed) => open!({ done, failed }));
 
 export function Camera() {
   const [scan, setScan] = useState<Scan | null>(null);
   useEffect(() => {
-    onCamera(setScan);
-    return () => onCamera(undefined);
+    open = setScan;
+    return () => void (open = undefined);
   }, []);
   return scan && <View scan={{ done: (read) => { setScan(null); scan.done(read); }, failed: (problem) => { setScan(null); scan.failed(problem); } }} />;
 }
@@ -27,7 +32,7 @@ function View({ scan }: { scan: Scan }) {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 1280 } } });
       } catch (e) {
         const no = (e as Error).name === "NotAllowedError";
-        return open && latest.current.failed(no ? "The camera isn't allowed. Allow it in your browser's settings, or type the setup key." : "There's no camera here. Choose a picture or type the setup key.");
+        return open && latest.current.failed(no ? `The camera isn't allowed. Allow it in ${onWeb ? "your browser's" : "your system's privacy"} settings, or type the setup key.` : "There's no camera here. Choose a picture or type the setup key.");
       }
       if (!open || !video.current) return stream.getTracks().forEach((t) => t.stop());
       video.current.srcObject = stream;
@@ -35,7 +40,7 @@ function View({ scan }: { scan: Scan }) {
       while (open) {
         if (video.current?.videoWidth) {
           try {
-            const read = await readFrame(video.current);
+            const read = await api.readFrame(video.current);
             if (read && open) {
               navigator.vibrate?.(40);
               return latest.current.done(read);

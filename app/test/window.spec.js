@@ -276,3 +276,17 @@ test("nothing spills out of a narrow window", async ({ page }) => {
     await page.keyboard.press("Escape");
   }
 });
+
+test("every app to move from has its own steps", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Add a code").click();
+  await page.getByRole("button", { name: "Move from another app" }).click();
+  await expect(page.locator(".apps li")).toHaveCount(6);
+  for (const [app, way] of [["Google Authenticator", "Use the camera"], ["Microsoft Authenticator", "Scan QR code on screen"], ["Salesforce Authenticator", "Scan QR code on screen"], ["Ente Auth", "Choose a file"], ["Proton Authenticator", "Choose a file"]]) {
+    await page.getByRole("button", { name: app }).click();
+    await expect(page.getByRole("heading", { name: app })).toBeVisible();
+    await expect(page.getByRole("button", { name: way })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.locator(".apps")).toBeVisible();
+});

@@ -5,6 +5,7 @@ mod account;
 mod backup;
 mod code;
 mod drafts;
+mod foreign;
 mod import;
 mod known;
 mod qr;

@@ -19,7 +19,7 @@ export function fakeApp({ names, locked = false, person = null, first = true }) 
     return { issuer: url.searchParams.get("issuer") ?? "", name: decodeURIComponent(url.pathname.split(/[:/]/).pop()), sites: ["github.com"] };
   };
   const showDrafts = () => drafts.map((d, i) => show({ ...d, id: String(i) }, 50 + i));
-  const draft = (list, notes = []) => ((drafts = list), { accounts: showDrafts(), notes, locked: false });
+  const draft = (list, notes = []) => ((drafts = list), { accounts: showDrafts(), notes, locked: null });
   const change = (a, d) => {
     if (d.site && !d.site.includes(".")) throw "That isn't a website we can use. Try something like github.com.";
     return { ...a, issuer: d.issuer, name: d.name, sites: d.site ? [d.site] : [] };
@@ -33,7 +33,7 @@ export function fakeApp({ names, locked = false, person = null, first = true }) 
     copy: () => false,
     read_screen: () => { throw "No setup QR code on the screen. Make sure all of it is visible, then try again."; },
     read_image: () => draft([{ issuer: "GitHub", name: "from a picture", sites: ["github.com"] }]),
-    read_file: () => ({ accounts: [], notes: [], locked: true }),
+    read_file: () => ({ accounts: [], notes: [], locked: "Envi Authenticator" }),
     open_backup: ({ password }) => {
       if (password !== "correct horse battery") throw "That password doesn't open this backup.";
       return draft([["GitHub", "one"], ["Stripe", "two"]].map(([issuer, name]) => ({ issuer, name, sites: [] })), ["3 you already have."]);
