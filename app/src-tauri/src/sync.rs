@@ -18,7 +18,7 @@ use crate::safe::now;
 
 const KEY: &str = "sync key";
 const AT_ONCE: usize = 50;
-const ENDED: &str = "Sync was started over on another computer. Turn it on here again.";
+const ENDED: &str = "Sync was started over on another device. Turn it on here again.";
 const SIGN_IN: &str = "Sign in again to keep syncing.";
 
 pub struct Sync {
@@ -86,7 +86,7 @@ impl From<Fail> for String {
         match fail {
             Fail::Refused(code) => match code.as_str() {
                 "started_over" | "not_set_up" => ENDED,
-                "already_set_up" => "Sync was just turned on by another computer. Go back and try again.",
+                "already_set_up" => "Sync was just turned on by another device. Go back and try again.",
                 "expired" => "That code ran out. Go back to get a new one.",
                 "too_many_codes" => "Your account is full. It can hold 5,000 codes.",
                 "slow_down" => "Too many tries. Wait a minute.",
@@ -197,7 +197,7 @@ impl Sync {
                 return Ok(());
             }
         }
-        Err("No computer is waiting with that code. Check it, and that both use the same Envi account.".into())
+        Err("No device is waiting with that code. Check it, and that both use the same Envi account.".into())
     }
 
     /// The old recovery key stops working.
@@ -379,6 +379,41 @@ mod tests {
     fn sync(app: &App) {
         app.sync.run(app);
         assert_eq!(app.sync.shown().unwrap().problem, None);
+    }
+
+    /// The desktop half of a test in web/test/web.spec.js, which starts it. They tell each other things in a folder.
+    #[test]
+    #[ignore = "started by the web app's tests"]
+    fn a_web_app_joins() {
+        let folder = std::path::PathBuf::from(std::env::var("ENVI_TEST_FOLDER").unwrap());
+        let wait = |ready: &mut dyn FnMut() -> bool| {
+            (0..300)
+                .any(|_| {
+                    ready() || {
+                        std::thread::sleep(Duration::from_millis(200));
+                        false
+                    }
+                })
+                .then_some(())
+                .unwrap()
+        };
+        let (app, _a) = computer(&std::env::var("ENVI_TEST_PERSON").unwrap(), &["desktop"]);
+        assert!(matches!(app.sync.begin(&app).unwrap(), Begin::First { .. }));
+        app.sync.first(&app).unwrap();
+        sync(&app);
+        std::fs::write(folder.join("ready"), "").unwrap();
+        wait(&mut || std::fs::read_to_string(folder.join("code")).is_ok_and(|c| app.sync.let_in(&app, &c).is_ok()));
+        wait(&mut || {
+            sync(&app);
+            names(&app).len() == 2
+        });
+        let time = now();
+        let codes: Vec<_> = app.accounts().unwrap().iter().map(|a| a.code(time).digits).collect();
+        std::fs::write(
+            folder.join("names"),
+            [names(&app).join(","), (time / 30).to_string(), codes.join(",")].join("\n"),
+        )
+        .unwrap();
     }
 
     /// Needs the sync server: `cd api && bun run test:app` starts one and runs this.

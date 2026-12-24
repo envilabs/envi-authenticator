@@ -326,6 +326,7 @@ dependencies = [
  "getrandom 0.4.4",
  "hmac",
  "psl",
+ "rqrr",
  "rusqlite",
  "serde",
  "serde_json",
@@ -333,6 +334,18 @@ dependencies = [
  "sha2",
  "tempfile",
  "url",
+ "web-time",
+ "zeroize",
+]
+
+[[package]]
+name = "authenticator-web"
+version = "0.1.0"
+dependencies = [
+ "authenticator-core",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
  "zeroize",
 ]
 
@@ -1220,7 +1233,6 @@ dependencies = [
  "keyring",
  "qrcode",
  "robius-authentication",
- "rqrr",
  "serde",
  "serde_json",
  "sha2",
@@ -1662,9 +1674,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "r-efi 7.2.0",
  "rand_core",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -3694,7 +3708,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d084c50c5cfa397a081850da329566c8667b0b6c4e81da16abff1fef27de93b"
 dependencies = [
  "g2p",
- "image",
  "lru",
 ]
 
@@ -4152,7 +4165,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "96a699020b511fe064f00451f05c8730f19da4d06a1c979e601737569e8ab468"
 dependencies = [
  "cc",
+ "js-sys",
  "rsqlite-vfs",
+ "wasm-bindgen",
 ]
 
 [[package]]

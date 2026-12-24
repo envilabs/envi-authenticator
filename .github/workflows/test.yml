@@ -56,6 +56,12 @@ jobs:
         if: runner.os == 'Linux'
         run: bun install --frozen-lockfile && bun run typecheck && bun test && bun run test:app
         working-directory: api
+      - name: Web app, with the sync server and the desktop app
+        if: runner.os == 'Linux'
+        run: >
+          bun install --frozen-lockfile && bun run core && bun run build &&
+          bunx playwright install --with-deps --no-shell chromium && bun run test
+        working-directory: web
       - run: bun install --frozen-lockfile
         working-directory: extension
       - run: bunx playwright install --with-deps --no-shell chromium

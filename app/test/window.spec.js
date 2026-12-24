@@ -222,10 +222,10 @@ test("sync starts only after the recovery key is saved", async ({ page }) => {
   await start.click();
   await expect(page.getByText("Up to date.")).toBeVisible();
 
-  await page.getByLabel("Code on the other computer").fill("WRONG");
+  await page.getByLabel("Code on the other device").fill("WRONG");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("alert")).toContainText("No computer is waiting");
-  await page.getByLabel("Code on the other computer").fill("3FQ8-ZK1T-6MWA");
+  await expect(page.getByRole("alert")).toContainText("No device is waiting");
+  await page.getByLabel("Code on the other device").fill("3FQ8-ZK1T-6MWA");
   await page.keyboard.press("Enter");
   await expect(page.getByText("Done. Your codes")).toBeVisible();
   await page.getByRole("button", { name: "Make a new recovery key" }).click();

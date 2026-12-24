@@ -1,6 +1,6 @@
 // The ways to add codes: the QR code on the screen, a file, or the setup key.
 import { type FormEvent, useRef, useState } from "react";
-import { api, type Read, says } from "./api";
+import { api, type Read, says, touch } from "./api";
 import { Sliders } from "./icons";
 import { Page } from "./Page";
 
@@ -31,8 +31,8 @@ export function Add({ first, onBack, onSettings, onRead }: { first: boolean; onB
       action={first && <button className="icon" onClick={onSettings} aria-label="Settings"><Sliders /></button>}>
       <button className="finder" disabled={busy} onClick={() => read(api.readScreen())}>
         <i /><i /><i /><i />
-        <b>Scan QR code on screen</b>
-        <span>Keep the site's QR code visible.</span>
+        <b>{touch ? "Scan a QR code" : "Scan QR code on screen"}</b>
+        <span>{touch ? "Point your camera at it." : "Keep the site's QR code visible."}</span>
       </button>
       <p className="aside">
         Or <button className="link" onClick={() => file.current?.click()}>choose a file</button>: a picture of the QR code, your backup, or an export from another app.

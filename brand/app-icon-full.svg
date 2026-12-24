@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Envi Authenticator</title>
+  <defs><linearGradient id="ember" gradientUnits="userSpaceOnUse" x1="-16.258" x2="16.258" y1="0" y2="0"><stop stop-color="#ff5a1f"/><stop offset=".6" stop-color="#ff9b3d"/><stop offset="1" stop-color="#ffc07a"/></linearGradient></defs><rect width="512" height="512"/>
+  <g transform="translate(256 256) scale(9)"><path fill="#fff" d="M-14.375 -10.833A18 18 0 0 1 14.375 -10.833C16.783 -7.638 16.356 -3.67 13.758 -2.17C11.368 -0.79 8.351 -1.635 6.857 -4.12A8 8 0 0 0 -6.857 -4.12C-8.351 -1.635 -11.368 -0.79 -13.758 -2.17C-16.356 -3.67 -16.783 -7.638 -14.375 -10.833Z"/><g fill="url(#ember)"><circle cx="-11.258" cy="6.5" r="5"/><circle cy="13" r="5"/><circle cx="11.258" cy="6.5" r="5"/></g></g>
+</svg>

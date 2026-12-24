@@ -1,6 +1,7 @@
 // Everything the window can ask the app for. Setup keys stay on the app's side.
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke, listen } from "@host";
+
+export { onWeb, touch } from "@host";
 
 export type Account = {
   id: string;
@@ -24,7 +25,7 @@ export type Details = { issuer: string; name: string; site: string };
 export type Person = { email: string; username: string | null };
 export type Browser = { name: string; connected: boolean };
 export type Removed = { id: string; issuer: string; name: string };
-export type Settings = { lock: boolean; canLock: boolean; browsers: Browser[]; person: Person | null; sync: Synced; backup: Place | null; backupProblem: string | null; version: string };
+export type Settings = { lock: boolean; canLock: boolean; browsers: Browser[]; person: Person | null; sync: Synced; signedOut?: boolean; backup: Place | null; backupProblem: string | null; version: string };
 
 const timed = (accounts: Omit<Account, "expires">[]): Account[] => {
   const now = Math.floor(Date.now() / 1000);
@@ -77,6 +78,8 @@ export const api = {
   syncRecoveryKey: () => invoke<string>("sync_recovery_key"),
   syncStartOver: () => invoke<void>("sync_start_over"),
   copyText: (text: string) => invoke<void>("copy_text", { text }),
+  /** Web only: how many changes would be lost by signing out. */
+  unsent: () => invoke<number>("unsent"),
   hide: () => invoke<void>("hide"),
   on: (event: "changed" | "shown" | "synced" | "backup_failed", run: () => void) => {
     const stop = listen(event, run);

@@ -2,8 +2,8 @@
 
 use std::io::Cursor;
 
-use authenticator_core::setup_links;
-use image::{DynamicImage, GrayImage, ImageReader, Limits};
+use authenticator_core::read_qr;
+use image::{DynamicImage, ImageReader, Limits};
 
 /// Far larger than any screen, and small enough that a hostile file can't fill the memory.
 const LARGEST_SIDE: u32 = 16_000;
@@ -47,35 +47,15 @@ fn found(mut links: Vec<String>, nothing: &str) -> Result<Vec<String>, String> {
     if links.is_empty() { Err(nothing.into()) } else { Ok(links) }
 }
 
-/// Every setup link in a picture. Other QR codes are ignored.
 fn read(picture: &DynamicImage) -> Vec<String> {
-    let mut gray = picture.to_luma8();
-    let links = codes(&gray);
-    if !links.is_empty() {
-        return links;
-    }
-    // Dark pages often draw light codes on a dark background, which readers miss.
-    image::imageops::invert(&mut gray);
-    codes(&gray)
-}
-
-fn codes(picture: &GrayImage) -> Vec<String> {
-    let (width, height) = (picture.width() as usize, picture.height() as usize);
-    let mut ready =
-        rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| picture.get_pixel(x as u32, y as u32).0[0]);
-    ready
-        .detect_grids()
-        .iter()
-        .filter_map(|grid| grid.decode().ok())
-        .map(|(_, text)| text)
-        .filter(|text| !setup_links(text).is_empty())
-        .collect()
+    let grey = picture.to_luma8();
+    read_qr(grey.width() as usize, grey.height() as usize, grey.into_raw())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::{ImageFormat, Luma};
+    use image::{GrayImage, ImageFormat, Luma};
 
     const LINK: &str = "otpauth://totp/GitHub:ada?secret=JBSWY3DPEHPK3PXP&issuer=GitHub";
 

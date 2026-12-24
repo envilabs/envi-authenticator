@@ -1,11 +1,11 @@
 // Settings: the browser, the lock, the Envi account and removed codes.
 import { type ReactNode, useEffect, useState } from "react";
 import { when } from "./Backup";
-import { api, isMac, type Removed, says, type Settings, subtitle, title } from "./api";
+import { api, isMac, onWeb, type Removed, says, type Settings, subtitle, title } from "./api";
 import { Badge } from "./Badge";
 import { Page } from "./Page";
 
-export function Preferences({ onBack, onBackup, onSync }: { onBack: () => void; onBackup: () => void; onSync: () => void }) {
+export function Preferences({ onBack, onBackup, onSync, onSignOut, extra }: { extra?: ReactNode; onBack: () => void; onBackup: () => void; onSync: () => void; onSignOut: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [removed, setRemoved] = useState<Removed[]>([]);
   const [waiting, setWaiting] = useState(false);
@@ -48,31 +48,42 @@ export function Preferences({ onBack, onBackup, onSync }: { onBack: () => void; 
       <p className="problem" role="alert">{problem}</p>
       <section>
         <Setting name={person ? (person.username ?? person.email) : "Envi account"}
-          about={person ? (person.username ? person.email : "") : waiting ? "Finish signing in in your browser." : "Only needed for sync between computers."}>
-          {person ? <button className="button" onClick={() => run(api.signOut)}>Sign out</button>
+          about={person ? (person.username ? person.email : "") : waiting ? "Finish signing in in your browser." : "Only needed for sync between devices."}>
+          {settings.signedOut && <button className="button accent" onClick={() => api.signIn()}>Sign in</button>}
+          {person ? <button className="button" onClick={() => (onWeb ? onSignOut() : run(api.signOut))}>Sign out</button>
             : waiting ? <button className="button" onClick={() => api.cancelSignIn()}>Cancel</button>
             : <button className="button" onClick={signIn}>Sign in</button>}
         </Setting>
         {(person || sync.on) && (
-          <Setting name="Sync" problem={!!sync.problem} about={sync.problem ?? (!sync.on ? "Off. Your codes are only on this computer." : sync.syncedAt ? `Last checked ${when(sync.syncedAt)}` : "On")}>
+          <Setting name="Sync" problem={!!sync.problem} about={sync.problem ?? (!sync.on ? "Off. Your codes are only on this device." : sync.syncedAt ? `Last checked ${when(sync.syncedAt)}` : "On")}>
             {person && <button className="button" onClick={onSync}>{sync.on ? "Manage" : "Turn on"}</button>}
           </Setting>
         )}
       </section>
       <section>
-        <Setting name="Backup" problem={!!settings.backupProblem} about={settings.backupProblem ?? (settings.backup ? `Last saved ${when(settings.backup.savedAt)}` : "Off. If you lose this computer, you lose your codes.")}>
-          <button className="button" onClick={onBackup}>{settings.backup ? "Manage" : "Set up"}</button>
-        </Setting>
+        {onWeb ? (
+          <Setting name="Move to another app" about="Save your codes as a file.">
+            <button className="button" onClick={onBackup}>Open</button>
+          </Setting>
+        ) : (
+          <Setting name="Backup" problem={!!settings.backupProblem} about={settings.backupProblem ?? (settings.backup ? `Last saved ${when(settings.backup.savedAt)}` : "Off. If you lose this computer, you lose your codes.")}>
+            <button className="button" onClick={onBackup}>{settings.backup ? "Manage" : "Set up"}</button>
+          </Setting>
+        )}
       </section>
       <section>
-        <Setting name="Fill codes in the browser" about={browsers.length ? browsers.map((b) => b.name).join(", ") : "No supported browser found."}>
-          <Switch on={connected} disabled={!browsers.length} label="Fill codes in the browser" onChange={(on) => run(() => api.connectBrowsers(on))} />
-        </Setting>
+        {!onWeb && (
+          <Setting name="Fill codes in the browser" about={browsers.length ? browsers.map((b) => b.name).join(", ") : "No supported browser found."}>
+            <Switch on={connected} disabled={!browsers.length} label="Fill codes in the browser" onChange={(on) => run(() => api.connectBrowsers(on))} />
+          </Setting>
+        )}
         {settings.canLock && (
-          <Setting name={isMac ? "Lock with Touch ID or password" : "Lock with Windows Hello"} about="After 5 minutes away, and when the app starts.">
+          <Setting name={onWeb ? "Lock with a passkey" : isMac ? "Lock with Touch ID or password" : "Lock with Windows Hello"}
+            about={onWeb ? "Your face, fingerprint or device PIN. After 5 minutes away, and when the app starts." : "After 5 minutes away, and when the app starts."}>
             <Switch on={settings.lock} label="Lock" onChange={(on) => run(() => api.setLock(on))} />
           </Setting>
         )}
+        {extra}
       </section>
       {removed.length > 0 && (
         <section>
@@ -89,14 +100,14 @@ export function Preferences({ onBack, onBackup, onSync }: { onBack: () => void; 
         </section>
       )}
       <footer>
-        <span>Open from anywhere</span><kbd>{isMac ? "⌘⇧2" : "Ctrl+Shift+2"}</kbd>
+        {!onWeb && <><span>Open from anywhere</span><kbd>{isMac ? "⌘⇧2" : "Ctrl+Shift+2"}</kbd></>}
         <span className="version">Version {settings.version}</span>
       </footer>
     </Page>
   );
 }
 
-function Setting({ name, about, problem, children }: { name: string; about: string; problem?: boolean; children: ReactNode }) {
+export function Setting({ name, about, problem, children }: { name: string; about: string; problem?: boolean; children: ReactNode }) {
   return (
     <div className="setting">
       <span className="names"><b>{name}</b><span className={problem ? "problem" : undefined}>{about}</span></span>

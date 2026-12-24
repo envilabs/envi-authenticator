@@ -1,6 +1,6 @@
 // The backup: one locked file the app keeps up to date. Also the way out to another app.
 import { type FormEvent, useEffect, useState } from "react";
-import { api, type Place, says } from "./api";
+import { api, onWeb, type Place, says } from "./api";
 import { Field, Page } from "./Page";
 
 const SHORTEST = 10;
@@ -56,8 +56,8 @@ export function Backup({ onBack }: { onBack: () => void }) {
   if (place === undefined) return <Page title="Backup" onBack={onBack}><p className="problem" role="alert">{problem}</p></Page>;
   const setUp = !place || changing;
   return (
-    <Page title="Backup" onBack={onBack}>
-      {setUp ? (
+    <Page title={onWeb ? "Move to another app" : "Backup"} onBack={onBack}>
+      {!onWeb && (setUp ? (
         <form onSubmit={start}>
           <p>A locked copy of your codes in one file. Keep it off this computer, such as in a cloud folder. It updates by itself.</p>
           <Field label="Backup password" type="password" value={password} onChange={setPassword} autoFocus />
@@ -76,9 +76,10 @@ export function Backup({ onBack }: { onBack: () => void }) {
           </div>
           <p className="note">To get your codes back on any computer, open Add a code and choose this file.</p>
         </section>
-      )}
+      ))}
+      {onWeb && <p className="problem" role="alert">{problem}</p>}
       <section>
-        <h2>Move to another app</h2>
+        {!onWeb && <h2>Move to another app</h2>}
         <p>Saves a text file most authenticator apps can read. It isn't locked: anyone who opens it can make your codes. Delete it once you've moved.</p>
         <button className="button" disabled={busy} onClick={() => run(async () => { if (await api.export()) setDone("File saved. Delete it once you've moved."); })}>Save unlocked file</button>
         <p className="note" role="status">{done}</p>

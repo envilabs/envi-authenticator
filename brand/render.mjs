@@ -20,6 +20,10 @@ const icons = "app/src-tauri/icons";
 await draw("app-icon", 1024, "target/app-icon.png");
 await draw("logo-one-colour", 44, `${icons}/tray.png`, 4);
 for (const size of [16, 32, 48, 128]) await draw("small-icon", size, `extension/src/icons/${size}.png`);
+// The web app's icons. Phones cut their own corners, so two of them fill the whole square.
+for (const size of [192, 512]) await draw("app-icon", size, `web/public/icon-${size}.png`);
+await draw("app-icon-full", 512, "web/public/icon-full-512.png");
+await draw("app-icon-full", 180, "web/public/icon-180.png");
 
 // The Mac installer window. It is drawn at twice the size and marked 144 dpi, which Finder shows sharp at 660 wide.
 const font = readFileSync(join(root, "app/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"));

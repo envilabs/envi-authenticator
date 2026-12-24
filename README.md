@@ -16,6 +16,7 @@ extension, so you don't reach for your phone.
 | `crates/bridge` | Carries a request for a code from the browser to the app |
 | `app` | The desktop app: a [Tauri](https://tauri.app) window over the Rust core |
 | `api` | The sync server. It stores locked items it can't open |
+| `web`, `crates/web` | The same app in a browser, which can be added to a phone's home screen |
 | `extension` | Finds the code field on a page and fills it |
 
 [How it works](docs/architecture.md) explains the whole design from the ground up.
@@ -37,6 +38,9 @@ To try sync on your own machine, run `bun install && bun run dev` in `api`, then
 `ENVI_AUTHENTICATOR_API_URL=http://localhost:8790`. It accepts sign-ins from the Envi Auth named in
 `api/wrangler.jsonc`.
 
+To run the web app, `bun install && bun run core && bun run dev` in `web`. `core` turns the Rust core into WebAssembly
+and is needed again only when Rust code changes.
+
 ## Run the checks
 
 ```bash
@@ -53,6 +57,11 @@ cd ../api
 bun install
 bun test
 bun run test:app
+cd ../web
+bun install
+bun run core
+bun run build
+bun run test
 ```
 
 The extension and app tests open a real browser. They use made-up accounts and a temporary browser profile, never yours.

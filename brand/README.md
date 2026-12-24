@@ -8,6 +8,7 @@ over the dots until they close into a ring: six places, like the six digits of a
 | `logo.svg`, `logo-dark.svg` | On light and dark backgrounds |
 | `logo-one-colour.svg` | Menu bar, print, anything with one colour |
 | `app-icon.svg` | The app's icon, with the margin Mac icons have |
+| `app-icon-full.svg` | The same, to the edges, for phones |
 | `installer.svg` | The window that opens from the Mac download |
 | `small-icon.svg` | The extension and browser tabs |
 

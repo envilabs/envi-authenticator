@@ -81,7 +81,7 @@ export function fakeApp({ names, locked = false, person = null, first = true }) 
     sync_first: () => turnOn(),
     sync_joined: () => window.fake.letIn && (turnOn(), true),
     sync_recover: ({ code }) => { if (code !== "7K2M") throw "That recovery key doesn't open your codes. It has 24 letters and digits."; turnOn(); },
-    sync_let_in: ({ code }) => { if (code !== "3FQ8-ZK1T-6MWA") throw "No computer is waiting with that code. Check it, and that both use the same Envi account."; },
+    sync_let_in: ({ code }) => { if (code !== "3FQ8-ZK1T-6MWA") throw "No device is waiting with that code. Check it, and that both use the same Envi account."; },
     sync_recovery_key: () => "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF",
     sync_start_over: () => void (first = true),
     copy_text: () => {},

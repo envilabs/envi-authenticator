@@ -114,3 +114,19 @@ fn a_newer_file_is_left_alone() {
     Connection::open(&path).unwrap().pragma_update(None, "user_version", 99).unwrap();
     assert!(matches!(Vault::open(&path, &key), Err(VaultError::TooNew)));
 }
+
+#[test]
+fn a_vault_without_a_file_comes_back_from_its_copy() {
+    let key = VaultKey::random();
+    let account = Account::from_link("otpauth://totp/GitHub:ada?secret=JBSWY3DPEHPK3PXP&issuer=GitHub").unwrap();
+    let mut vault = Vault::open_copy(None, &key).unwrap();
+    vault.add(&account).unwrap();
+    let copy = vault.copy().unwrap();
+    assert!(!copy.windows(6).any(|w| w == b"GitHub"), "names are locked too");
+
+    let again = Vault::open_copy(Some(&copy), &key).unwrap();
+    assert_eq!(again.list().unwrap()[0].account, account);
+    again.add(&account).unwrap();
+    assert!(matches!(Vault::open_copy(Some(&copy), &VaultKey::random()), Err(VaultError::WrongKey)));
+    assert!(Vault::open_copy(Some(b"not a vault"), &key).is_err());
+}

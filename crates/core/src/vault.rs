@@ -3,7 +3,7 @@ use std::path::Path;
 
 use chacha20poly1305::aead::{Aead, Payload};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -144,7 +144,24 @@ pub struct Vault {
 impl Vault {
     /// Opens the vault, or starts an empty one if the file isn't there.
     pub fn open(path: &Path, key: &VaultKey) -> Result<Self, VaultError> {
-        let mut file = Connection::open(path)?;
+        Self::set_up(Connection::open(path)?, key)
+    }
+
+    /// The same vault without a file, for browsers. `copy` is what `copy()` returned before.
+    pub fn open_copy(copy: Option<&[u8]>, key: &VaultKey) -> Result<Self, VaultError> {
+        let mut file = Connection::open_in_memory()?;
+        if let Some(copy) = copy {
+            file.deserialize_read_exact(MAIN_DB, copy, copy.len(), false)?;
+        }
+        Self::set_up(file, key)
+    }
+
+    /// The whole file. Everything private in it is locked with the vault key.
+    pub fn copy(&mut self) -> Result<Vec<u8>, VaultError> {
+        Ok(self.file.serialize(MAIN_DB)?.to_vec())
+    }
+
+    fn set_up(mut file: Connection, key: &VaultKey) -> Result<Self, VaultError> {
         file.busy_timeout(std::time::Duration::from_secs(5))?;
         let lock = XChaCha20Poly1305::new((&key.0).into());
 
@@ -181,7 +198,7 @@ impl Vault {
         let id = Id(random::<16>().iter().map(|b| format!("{b:02x}")).collect());
         self.file.execute(
             "INSERT INTO items (id, version, sealed, changed_at) VALUES (?1, 1, ?2, ?3)",
-            params![id.0, self.lock_account(&id, 1, account), now()],
+            params![id.0, self.lock_account(&id, 1, account), now() as i64],
         )?;
         Ok(id)
     }
@@ -195,7 +212,7 @@ impl Vault {
         let sealed = seal(&self.lock, &label(id, version + 1), &write(account));
         change.execute(
             &format!("UPDATE items SET version = ?2, sealed = ?3, {TOUCH} WHERE id = ?1"),
-            params![id.0, version + 1, sealed, now()],
+            params![id.0, version + 1, sealed, now() as i64],
         )?;
         change.commit()?;
         Ok(())
@@ -215,7 +232,7 @@ impl Vault {
     pub fn remove(&self, id: &Id, now: u64) -> Result<(), VaultError> {
         let n = self.file.execute(
             &format!("UPDATE items SET removed_at = ?2, {TOUCH} WHERE id = ?1 AND removed_at IS NULL"),
-            params![id.0, now as i64, 0, self::now()],
+            params![id.0, now as i64, 0, self::now() as i64],
         )?;
         if n == 1 { Ok(()) } else { Err(VaultError::NotFound) }
     }
@@ -225,7 +242,7 @@ impl Vault {
             &format!(
                 "UPDATE items SET removed_at = NULL, {TOUCH} WHERE id = ?1 AND removed_at IS NOT NULL AND NOT gone"
             ),
-            params![id.0, 0, 0, now()],
+            params![id.0, 0, 0, now() as i64],
         )?;
         if n == 1 { Ok(()) } else { Err(VaultError::NotFound) }
     }
@@ -238,7 +255,7 @@ impl Vault {
             &format!(
                 "UPDATE items SET gone = 1, sealed = x'', {TOUCH} WHERE removed_at < ?1 AND NOT gone AND base > 0"
             ),
-            params![before, 0, 0, self::now()],
+            params![before, 0, 0, self::now() as i64],
         )?;
         Ok(known + self.file.execute("DELETE FROM items WHERE removed_at < ?1 AND NOT gone", [before])?)
     }
@@ -458,8 +475,9 @@ pub(crate) fn unseal(lock: &XChaCha20Poly1305, label: &[u8], sealed: &[u8]) -> O
     lock.decrypt(&XNonce::from(*nonce), Payload { msg: locked, aad: label }).ok().map(Zeroizing::new)
 }
 
-fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+/// Seconds since 1970. The standard clock doesn't exist in browsers, and `web_time` is the same one elsewhere.
+pub fn now() -> u64 {
+    web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 pub(crate) fn random<const N: usize>() -> [u8; N] {

@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use authenticator_core::{Account, BackupKey, Id, Item, SetupKey, Site, import, is_backup, setup_links, usual_site};
-use serde::{Deserialize, Serialize};
+use authenticator_core::{BackupKey, Details, Id, Item, Read, Shown};
+use serde::Serialize;
 use tauri::ipc::{Invoke, InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_clipboard_manager::ClipboardExt;
@@ -63,37 +63,6 @@ pub fn all() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     ]
 }
 
-/// One account as the window shows it.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Shown {
-    id: String,
-    issuer: String,
-    name: String,
-    sites: Vec<String>,
-    code: String,
-    next: String,
-    seconds_left: u64,
-    period: u64,
-}
-
-impl Shown {
-    fn new(id: String, account: &Account) -> Self {
-        let time = now();
-        let code = account.code(time);
-        Self {
-            id,
-            issuer: account.issuer.clone(),
-            name: account.name.clone(),
-            sites: account.sites.iter().map(|s| s.as_str().into()).collect(),
-            next: account.code(time + account.period()).digits,
-            code: code.digits,
-            seconds_left: code.seconds_left,
-            period: account.period(),
-        }
-    }
-}
-
 #[derive(Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 enum Codes {
@@ -109,7 +78,7 @@ fn codes(app: Shared) -> Result<Codes, String> {
         }
         app.safe.open()?;
     }
-    let accounts = list(&app)?.iter().map(|i| Shown::new(i.id.to_string(), &i.account)).collect();
+    let accounts = list(&app)?.iter().map(|i| Shown::new(i.id.to_string(), &i.account, now())).collect();
     Ok(Codes::Open { accounts, backup: app.backup_place().is_some() })
 }
 
@@ -146,35 +115,16 @@ fn copy(window: AppHandle, app: Shared, id: String) -> Result<bool, String> {
     Ok(summoned)
 }
 
-/// What was read, and anything the person should know about it.
-#[derive(Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Read {
-    accounts: Vec<Shown>,
-    notes: Vec<String>,
-    /// This is a backup that needs its password first.
-    locked: bool,
-}
-
 /// Reads setup links or a bare setup key that someone pasted or typed.
 #[tauri::command(async)]
 fn read_text(app: Shared, text: String) -> Result<Read, String> {
-    if !setup_links(&text).is_empty() {
-        return draft(&app, &text);
-    }
-    // The easiest mistake to make: the code from another app instead of the key that makes codes.
-    if !text.trim().is_empty() && text.chars().all(|c| c.is_ascii_digit() || c.is_whitespace()) {
-        return Err("That's a sign-in code, not the setup key. Sites show the longer key beside the QR code.".into());
-    }
-    let key =
-        SetupKey::from_base32(&text).ok_or("That isn't a setup key. It has only letters and the digits 2 to 7.")?;
-    hold(&app, vec![Account::new("", "", key)], vec![])
+    app.drafts().read_text(&text, &app.accounts()?, now())
 }
 
 #[tauri::command(async)]
 fn read_image(app: Shared, request: Request) -> Result<Read, String> {
     let InvokeBody::Raw(bytes) = request.body() else { return Err("That file isn't an image.".into()) };
-    draft(&app, &scan::read_image(bytes)?.join("\n"))
+    app.drafts().read_links(&scan::read_image(bytes)?.join("\n"), &app.accounts()?, now())
 }
 
 #[tauri::command(async)]
@@ -187,128 +137,32 @@ fn read_screen(window: AppHandle, app: Shared) -> Result<Read, String> {
     }
     let links = scan::read_screens();
     show(&window);
-    draft(&app, &links?.join("\n"))
+    app.drafts().read_links(&links?.join("\n"), &app.accounts()?, now())
 }
 
 /// Reads our own backup, or what another app exported.
 #[tauri::command(async)]
 fn read_file(app: Shared, request: Request) -> Result<Read, String> {
     let InvokeBody::Raw(bytes) = request.body() else { return Err("That file can't be read.".into()) };
-    read_bytes(&app, bytes)
-}
-
-fn read_bytes(app: &App, bytes: &[u8]) -> Result<Read, String> {
-    if is_backup(bytes) {
-        *app.locked_file.lock().expect("locked file") = Some(bytes.to_vec());
-        return Ok(Read { locked: true, ..Read::default() });
-    }
-    // Some Windows apps put a mark at the start of text files.
-    let text = std::str::from_utf8(bytes).map_err(|_| "There are no codes in that file.")?;
-    draft(app, text.trim_start_matches('\u{feff}'))
+    app.drafts().read_file(bytes, &app.accounts()?, now())
 }
 
 #[tauri::command(async)]
 fn open_backup(app: Shared, password: String) -> Result<Read, String> {
-    let password = Zeroizing::new(password);
-    unlock_file(&app, &password)
-}
-
-fn unlock_file(app: &App, password: &str) -> Result<Read, String> {
-    let file = app.locked_file.lock().expect("locked file").clone();
-    let file = file.ok_or("This took too long. Choose the backup again.")?;
-    let accounts = BackupKey::open(&file, password).map_err(|e| e.to_string())?;
-    let read = hold(app, accounts, vec![])?;
-    *app.locked_file.lock().expect("locked file") = None;
-    Ok(read)
-}
-
-fn draft(app: &App, text: &str) -> Result<Read, String> {
-    let mut found = import(text).map_err(|e| e.to_string())?;
-    let several = found.accounts.len() > 1;
-    for account in &mut found.accounts {
-        account.sites = usual_site(&account.issuer).into_iter().collect();
-        // Someone adding one code is asked for a name. Nobody is asked forty times.
-        if several && account.issuer.is_empty() && account.name.is_empty() {
-            account.name = "Unnamed".into();
-        }
-    }
-    let mut notes = vec![];
-    if let Some((part, of)) = found.part {
-        notes.push(format!("This is QR code {part} of {of}. Save these, then scan the next one."));
-    }
-    if found.skipped > 0 {
-        notes.push(match found.skipped {
-            1 => "1 code uses a kind we can't make yet, so it was left out. Keep it in the other app.".into(),
-            n => format!("{n} codes use a kind we can't make yet, so they were left out. Keep them in the other app."),
-        });
-    }
-    hold(app, found.accounts, notes)
-}
-
-/// Keeps what was read on this side, and shows it without its keys.
-fn hold(app: &App, accounts: Vec<Account>, mut notes: Vec<String>) -> Result<Read, String> {
-    let saved = app.accounts()?;
-    let read = accounts.len();
-    let mut new: Vec<Account> = vec![];
-    for account in accounts {
-        if !saved.iter().chain(&new).any(|a| a.same_key(&account)) {
-            new.push(account);
-        }
-    }
-    if new.is_empty() {
-        return Err(if read == 1 { "You already have this one." } else { "You already have all of these." }.into());
-    }
-    if read > new.len() {
-        notes.push(format!("{} you already have.", read - new.len()));
-    }
-    *app.drafts.lock().expect("drafts") = new;
-    Ok(Read { accounts: show_drafts(app), notes, locked: false })
-}
-
-fn show_drafts(app: &App) -> Vec<Shown> {
-    app.drafts.lock().expect("drafts").iter().enumerate().map(|(i, a)| Shown::new(i.to_string(), a)).collect()
+    app.drafts().open_backup(&Zeroizing::new(password), &app.accounts()?, now())
 }
 
 /// The unsaved accounts again, once their first codes have run out.
 #[tauri::command(async)]
 fn drafts(app: Shared) -> Vec<Shown> {
-    show_drafts(&app)
-}
-
-/// The parts of an account a person can change.
-#[derive(Deserialize)]
-struct Details {
-    issuer: String,
-    name: String,
-    site: String,
-}
-
-impl Details {
-    fn apply(&self, account: &mut Account) -> Result<(), String> {
-        let (issuer, name) = (self.issuer.trim(), self.name.trim());
-        if issuer.is_empty() && name.is_empty() {
-            return Err("Give it a name, so you can find it.".into());
-        }
-        let sites: Option<Vec<Site>> =
-            self.site.split([',', ' ']).filter(|s| !s.trim().is_empty()).map(Site::new).collect();
-        account.sites = sites.ok_or("That isn't a website we can use. Try something like github.com.")?;
-        account.issuer = issuer.into();
-        account.name = name.into();
-        Ok(())
-    }
+    app.drafts().shown(now())
 }
 
 /// Saves what was read, in the same order, and returns the new ids.
 #[tauri::command(async)]
 fn save(window: AppHandle, app: Shared, details: Vec<Details>) -> Result<Vec<String>, String> {
-    let mut drafts = app.drafts.lock().expect("drafts");
-    if drafts.is_empty() || drafts.len() != details.len() {
-        return Err("This took too long. Add the code again.".into());
-    }
-    let mut accounts = drafts.clone();
-    for (account, details) in accounts.iter_mut().zip(&details) {
-        details.apply(account)?;
-    }
+    let mut drafts = app.drafts();
+    let accounts = drafts.named(&details)?;
     let ids = app.safe.with(|vault| {
         accounts.iter().map(|a| vault.add(a).map(|id| id.to_string()).map_err(|e| e.to_string())).collect()
     })?;
@@ -319,8 +173,7 @@ fn save(window: AppHandle, app: Shared, details: Vec<Details>) -> Result<Vec<Str
 
 #[tauri::command(async)]
 fn forget_drafts(app: Shared) {
-    app.drafts.lock().expect("drafts").clear();
-    *app.locked_file.lock().expect("locked file") = None;
+    app.drafts().clear();
 }
 
 #[tauri::command(async)]
@@ -456,7 +309,7 @@ fn sync_recover(app: Shared, code: String) -> Result<(), String> {
 #[tauri::command(async)]
 fn sync_let_in(app: Shared, code: String) -> Result<(), String> {
     if app.locks() {
-        confirm_person("let another computer read your codes")?;
+        confirm_person("let another device read your codes")?;
     }
     app.sync.let_in(&app, &Zeroizing::new(code))
 }
@@ -634,9 +487,18 @@ pub mod tests {
     }
 
     fn save_drafts(app: &App) {
-        for account in app.drafts.lock().unwrap().drain(..) {
-            app.safe.with(|v| v.add(&account).map_err(|e| e.to_string())).unwrap();
+        for account in app.drafts().accounts() {
+            app.safe.with(|v| v.add(account).map_err(|e| e.to_string())).unwrap();
         }
+        app.drafts().clear();
+    }
+
+    fn read(app: &App, file: &[u8]) -> Result<Read, String> {
+        app.drafts().read_file(file, &app.accounts()?, now())
+    }
+
+    fn unlock_file(app: &App, password: &str) -> Result<Read, String> {
+        app.drafts().open_backup(password, &app.accounts()?, now())
     }
 
     #[test]
@@ -646,14 +508,14 @@ pub mod tests {
         let file = cloud.path().join("codes.envibackup");
         let app = start(old.path());
         app.update_backup().unwrap();
-        draft(&app, LINK).unwrap();
+        read(&app, LINK.as_bytes()).unwrap();
         save_drafts(&app);
         first_backup(&app, file.clone(), &BackupKey::new(PASSWORD).unwrap()).unwrap();
         drop(app);
 
         // After a restart, a new code reaches the file without the password.
         let app = start(old.path());
-        draft(&app, "otpauth://totp/Stripe:ada?secret=GEZDGNBV&issuer=Stripe").unwrap();
+        read(&app, b"otpauth://totp/Stripe:ada?secret=GEZDGNBV&issuer=Stripe").unwrap();
         save_drafts(&app);
         app.update_backup().unwrap();
         let before = app.accounts().unwrap();
@@ -662,7 +524,7 @@ pub mod tests {
         drop((app, old));
 
         let app = start(new.path());
-        assert!(read_bytes(&app, &std::fs::read(&file).unwrap()).unwrap().locked);
+        assert!(read(&app, &std::fs::read(&file).unwrap()).unwrap().locked);
         assert!(unlock_file(&app, "wrong password").is_err());
         assert_eq!(unlock_file(&app, PASSWORD).unwrap().accounts.len(), 2);
         save_drafts(&app);
@@ -678,13 +540,13 @@ pub mod tests {
         let file = format!(
             "\u{feff}{LINK}\n{LINK}\notpauth://totp/?secret=GEZDGNBV\notpauth://hotp/a?secret=GEZDGNBV&counter=1\n"
         );
-        let read = read_bytes(&app, file.as_bytes()).unwrap();
-        assert_eq!(read.accounts.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["ada", "Unnamed"]);
-        assert_eq!(read.notes.len(), 2, "{:?}", read.notes);
+        let found = read(&app, file.as_bytes()).unwrap();
+        assert_eq!(found.accounts.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["ada", "Unnamed"]);
+        assert_eq!(found.notes.len(), 2, "{:?}", found.notes);
         save_drafts(&app);
-        assert_eq!(read_bytes(&app, LINK.as_bytes()).err().unwrap(), "You already have this one.");
-        assert!(read_bytes(&app, &[0xff, 0xfe, 0]).is_err());
-        assert!(read_bytes(&app, b"hello").is_err());
+        assert_eq!(read(&app, LINK.as_bytes()).err().unwrap(), "You already have this one.");
+        assert!(read(&app, &[0xff, 0xfe, 0]).is_err());
+        assert!(read(&app, b"hello").is_err());
     }
 
     /// The window's own tests use a stand-in for this side, so they can't notice a command that is missing here.
@@ -693,8 +555,13 @@ pub mod tests {
         let (window, here) = (include_str!("../../src/api.ts"), include_str!("commands.rs"));
         let offered = here.split("generate_handler![").nth(1).unwrap().split(']').next().unwrap();
         let mut offered: Vec<_> = offered.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
-        let mut called: Vec<_> =
-            window.split("invoke").skip(1).filter_map(|call| call.split_once("(\"")?.1.split('"').next()).collect();
+        let mut called: Vec<_> = window
+            .split("invoke")
+            .skip(1)
+            .filter_map(|call| call.split_once("(\"")?.1.split('"').next())
+            // Only the web app has this one.
+            .filter(|name| *name != "unsent")
+            .collect();
         offered.sort_unstable();
         called.sort_unstable();
         assert_eq!(offered, called);

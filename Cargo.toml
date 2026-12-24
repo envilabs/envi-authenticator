@@ -19,3 +19,15 @@ unwrap_used = "deny"
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+
+# The core for browsers has to be small, because people download it.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+[profile.web.package.argon2]
+opt-level = 3
+[profile.web.package.blake2]
+opt-level = 3

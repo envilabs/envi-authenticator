@@ -1,0 +1,9 @@
+{
+  "extends": "../app/tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["vite/client"],
+    "paths": { "@host": ["./src/host.ts"], "react": ["./node_modules/@types/react"], "react/*": ["./node_modules/@types/react/*"], "simple-icons": ["./node_modules/simple-icons"] }
+  },
+  "include": ["src"]
+}

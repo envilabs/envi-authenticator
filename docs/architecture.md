@@ -2,7 +2,7 @@
 
 This explains the design from the ground up. No background in security is needed.
 
-Status: we are building the first version. Section 8 says which parts exist. Sections 5 and 7 are planned, not built.
+Status: we are building the first version. Section 9 says which parts exist. Section 8 is planned, not built.
 
 ## 1. What a sign-in code really is
 
@@ -228,7 +228,50 @@ The browser hands the result to a small listener that the app opens on your own 
 
 Signing in is optional and is only for sync.
 
-## 7. Sharing a code
+## 7. The web app
+
+`authenticator.envisecrets.com` is the same app in a browser. It can be added to a phone's home screen, opens without a
+connection, and always syncs, so it needs an Envi account.
+
+```mermaid
+flowchart LR
+  subgraph browser[Your browser]
+    page[Page: names and codes]
+    worker[Worker: Rust core, setup keys]
+    kept[(Locked vault)]
+    page <-- names and codes --> worker
+    worker <--> kept
+  end
+  server[Web server]
+  auth[Envi Auth]
+  api[Authenticator API]
+  worker -- locked items --> server
+  server --> api
+  server -- who are you? --> auth
+```
+
+**The same Rust, in a worker.** `crates/web` turns the core into WebAssembly, so locking, merging and making codes are
+the very code the desktop app uses. It runs in a worker, apart from the page. The page can ask for names and codes. It
+can't ask for a saved setup key, except to export.
+
+**What the browser keeps.** The vault is locked the same way as on a computer. Its key is kept locked too:
+
+- With the app lock on, a passkey opens it. The passkey gives a secret only after your face, fingerprint or PIN (WebAuthn's
+  PRF extension). Without it nobody can open the vault, not even our own code.
+- With the lock off, the browser holds the key and never shows it. That stops other sites and simple copying. It doesn't
+  stop someone who can use your unlocked browser, or a program that can read the browser's own files.
+
+**Signing in.** The long-lived sign-in is in a cookie that no script can read and that only this address gets. The page
+gets a token that works for ten minutes. `web/server/worker.ts` swaps one for the other, and only for our own page.
+
+**Signing out** removes the vault, its key and the cookie from this browser. Other devices keep syncing.
+
+**What is weaker than the desktop app.** A website sends its own code each time it updates. Someone who took over our
+servers could send a page that reads codes while you use it. A desktop app only changes when you install a new version.
+We make this harder: the page may only run files from its own address, may only talk to its own address, and loads
+nothing from anyone else. If that risk matters to you, use the desktop app.
+
+## 8. Sharing a code
 
 This isn't built yet. A teammate's app needs the setup key to make codes. Each person would have a pair of keys:
 anything locked with the public one opens only with the private one. Sharing locks that one setup key with the
@@ -237,7 +280,7 @@ teammate's public key.
 Taking it back stops their app showing the code. It cannot make them forget a key their computer once held. To shut
 someone out fully, set up two-step sign-in on that site again.
 
-## 8. Where things live
+## 9. Where things live
 
 | Folder | What it is | Status |
 |---|---|---|
@@ -246,8 +289,10 @@ someone out fully, set up two-step sign-in on that site again.
 | `extension` | Browser extension | Built and tested |
 | `app` | Tauri app: window, tray, lock and sign-in | Built and tested, not released |
 | `api` | Cloudflare Worker and database for sync | Running at `api.authenticator.envisecrets.com` |
+| `crates/web` | The core for browsers | Built and tested |
+| `web` | The web app and its small server. The screens come from `app/src` | Built and tested |
 
-## 9. Rules for anyone changing this
+## 10. Rules for anyone changing this
 
 1. A saved setup key never leaves Rust, except when you export or share on purpose.
 2. A setup key can never be printed. Its type has no way to show itself, so it cannot end up in a log.

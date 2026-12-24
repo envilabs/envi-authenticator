@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use authenticator_bridge::{Address, Listener, Response, answer};
-use authenticator_core::Account;
+use authenticator_core::{Account, Drafts};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -30,10 +30,7 @@ pub struct App {
     pub sync: Sync,
     pub browsers: Browsers,
     pub settings: Mutex<Settings>,
-    /// Accounts that were read but not saved yet. They wait here so their keys never reach the window.
-    pub drafts: Mutex<Vec<Account>>,
-    /// A backup file waiting for its password.
-    pub locked_file: Mutex<Option<Vec<u8>>>,
+    drafts: Mutex<Drafts>,
     pub backup: Backup,
     /// The window was called up with the shortcut, so it goes away again after a copy.
     pub summoned: AtomicBool,
@@ -86,7 +83,6 @@ impl App {
             browsers: Browsers::new(home, folder).map_err(|e| e.to_string())?,
             settings: Mutex::new(settings),
             drafts: Mutex::default(),
-            locked_file: Mutex::default(),
             backup: Backup::new(keys),
             summoned: AtomicBool::new(false),
             last_used: AtomicU64::new(now()),
@@ -138,8 +134,11 @@ impl App {
 
     pub fn lock(&self) {
         self.safe.close();
-        self.drafts.lock().expect("drafts").clear();
-        *self.locked_file.lock().expect("locked file") = None;
+        self.drafts().clear();
+    }
+
+    pub fn drafts(&self) -> MutexGuard<'_, Drafts> {
+        self.drafts.lock().expect("no code panics while it holds the drafts")
     }
 }
 
