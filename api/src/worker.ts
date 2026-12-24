@@ -2,7 +2,9 @@
 // nothing about what they are.
 import { person } from "./auth";
 
-export type Env = { DB: D1Database; LIMIT: RateLimit; AUTH_URL: string; AUTH_API_URL: string };
+export type Env = { DB: D1Database; LIMIT: RateLimit; AUTH_URL: string; AUTH_API_URL: string; ADMIN?: Admin };
+/** The Envi admin page, which counts new accounts. It is never told who made one, and only production has it. */
+type Admin = { accountCreated(service: "authenticator"): Promise<void> };
 
 const MOST_ITEMS = 5000;
 const MOST_AT_ONCE = 50;
@@ -63,6 +65,7 @@ async function start(env: Env, user: string, request: Request) {
   const made = await env.DB.prepare(`INSERT INTO accounts (user_id, name, recovery, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`)
     .bind(user, id(given.name), sealed(given.recovery, 500), Date.now()).run();
   if (!made.meta.changes) throw new Problem(409, "already_set_up");
+  await env.ADMIN?.accountCreated("authenticator").catch(() => console.error("the admin page didn't take an event"));
   return json({}, 201);
 }
 

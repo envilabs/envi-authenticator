@@ -13,6 +13,7 @@
     "production": {
       "routes": [{ "pattern": "api.authenticator.envisecrets.com", "custom_domain": true }],
       "vars": { "AUTH_URL": "https://auth.envisecrets.com", "AUTH_API_URL": "https://api.auth.envisecrets.com" },
+      "services": [{ "binding": "ADMIN", "service": "envi-admin", "entrypoint": "Events" }],
       "d1_databases": [{ "binding": "DB", "database_name": "envi-authenticator-production", "database_id": "d3d2b020-83d6-4fa4-aefd-662697959c4b", "migrations_dir": "migrations" }],
       "ratelimits": [{ "name": "LIMIT", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } }],
       "observability": { "enabled": true }
