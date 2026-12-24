@@ -69,6 +69,9 @@ async function finishSignIn(env: Env, request: Request, url: URL) {
   if (!state || !nonce || !verifier || !code || url.searchParams.get("state") !== state) return failed();
   const tokens = await auth(env, "/token", { grant_type: "authorization_code", code, redirect_uri: `${url.origin}/callback`, code_verifier: verifier }).catch(() => null);
   if (!tokens?.id_token || claims(env, tokens.id_token)?.nonce !== nonce) return failed();
+  // This sign-in takes the place of the one this browser had.
+  const old = readCookie(request, SIGN_IN);
+  if (old) await auth(env, "/revoke", { token: old }).catch(() => null);
   return goTo("/", [done, cookie(SIGN_IN, tokens.refresh_token, HALF_YEAR)]);
 }
 

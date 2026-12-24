@@ -8,7 +8,24 @@
 A free, open-source app for sign-in codes on Mac, Windows and Linux. Codes fill themselves in through a browser
 extension, so you don't reach for your phone.
 
-**Early work. There is no download yet**, but you can run it from this code. What exists today:
+## Get it
+
+On a Mac, run this in Terminal. It puts the app in Applications and opens it:
+
+```bash
+curl -fsSL https://install.envisecrets.com/authenticator.sh | sh
+```
+
+You can also download the `.dmg` from [Releases](https://github.com/envilabs/envi-authenticator/releases/latest). The
+app isn't registered with Apple yet, so macOS blocks that copy at first. To allow it, open System Settings, then Privacy
+& Security, and press Open Anyway.
+
+On a phone or any other computer, use the web app at
+[authenticator.envisecrets.com](https://authenticator.envisecrets.com) and add it to your home screen. Windows and Linux
+apps are coming soon. The browser extension isn't in the extension stores yet: load the `extension` folder yourself, or
+click a code to copy it.
+
+## What is here
 
 | Folder | What it does |
 |---|---|
