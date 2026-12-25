@@ -1,3 +1,5 @@
+# `make release-patch` pushes a tag, and this publishes the files for every system. Nothing is published until all of
+# them are built and have started once, so a release is never missing one.
 name: Release Envi Authenticator
 
 on:
@@ -9,71 +11,46 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            args: --target universal-apple-darwin --bundles dmg
-
-    runs-on: ${{ matrix.platform }}
-
+  check:
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.targets }}
-
-      - name: Cache Rust dependencies
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ". -> target"
-
-      - name: Install frontend dependencies
-        run: bun install --frozen-lockfile
-        working-directory: app
-
-      # With all five secrets the app is signed and checked by Apple, and opens without a warning.
-      # With none it is ad hoc signed, and macOS blocks a copy that came from a browser.
-      - name: Use the Apple Developer account
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - uses: actions/checkout@v4
+      - name: Every version number matches the tag
         run: |
-          names="APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID"
-          missing=""
-          for name in $names; do [ -n "${!name}" ] || missing="$missing $name"; done
-          if [ "$missing" = " $names" ]; then
-            echo "::warning::No Apple Developer account. macOS will block this app when it is downloaded in a browser."
-            exit 0
-          fi
-          [ -z "$missing" ] || { echo "::error::Missing secrets:$missing"; exit 1; }
-          for name in $names; do printf '%s<<END_OF_VALUE\n%s\nEND_OF_VALUE\n' "$name" "${!name}"; done >> "$GITHUB_ENV"
-          echo "APPLE_SIGNING_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
-
-      - name: Build and publish release
-        uses: tauri-apps/tauri-action@v0
+          for found in $(jq -r .version app/src-tauri/tauri.conf.json) $(jq -r .version app/package.json) $(jq -r .expo.version mobile/app.json); do
+            [ "v$found" = "$GITHUB_REF_NAME" ] || { echo "::error::Found version $found. Use make release-patch, release-minor or release-major."; exit 1; }
+          done
+      - name: The Android key is there
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: '[ -n "$KEY" ] && [ -n "$PASSWORD" ] || { echo "::error::Run mobile/scripts/signing-key.sh once, then release again."; exit 1; }'
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    with:
+      release: true
+    secrets: inherit
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          projectPath: app
-          tauriScript: bun tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: Envi Authenticator ${{ github.ref_name }}
-          generateReleaseNotes: true
-          releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.args }}
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd files
+          for file in *\ *; do [ -e "$file" ] && mv "$file" "${file// /.}"; done
+          for end in _universal.dmg _x64-setup.exe _amd64.deb .x86_64.rpm _amd64.AppImage _android.apk; do
+            ls *"$end" > /dev/null || { echo "::error::No file ends with $end"; exit 1; }
+          done
+          sha256sum * > checksums.txt
+          cat checksums.txt
+          gh release create "$GITHUB_REF_NAME" * --verify-tag --title "Envi Authenticator $GITHUB_REF_NAME" --generate-notes

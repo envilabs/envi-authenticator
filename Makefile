@@ -26,7 +26,8 @@ release:
 	echo "Releasing $$LATEST -> v$$NEW_VERSION"; \
 	bun -e 'const p = "app/src-tauri/tauri.conf.json"; const c = await Bun.file(p).json(); c.version = process.argv[1]; await Bun.write(p, JSON.stringify(c, null, 2) + "\n");' "$$NEW_VERSION"; \
 	bun -e 'const p = "app/package.json"; const c = await Bun.file(p).json(); c.version = process.argv[1]; await Bun.write(p, JSON.stringify(c, null, 2) + "\n");' "$$NEW_VERSION"; \
-	git add app/src-tauri/tauri.conf.json app/package.json; \
+	bun -e 'const p = "mobile/app.json"; const c = await Bun.file(p).json(); const [a, b, d] = process.argv[1].split(".").map(Number); c.expo.version = process.argv[1]; c.expo.android.versionCode = a * 10000 + b * 100 + d; await Bun.write(p, JSON.stringify(c, null, 2) + "\n");' "$$NEW_VERSION"; \
+	git add app/src-tauri/tauri.conf.json app/package.json mobile/app.json; \
 	git commit -m "release: v$$NEW_VERSION"; \
 	git tag -a "v$$NEW_VERSION" -m "Release v$$NEW_VERSION"; \
 	git push --atomic origin HEAD "v$$NEW_VERSION"; \

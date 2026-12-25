@@ -1,4 +1,5 @@
 // Starts the built app in a throwaway folder and asks it for a code the way a browser does.
+// `node start.mjs <program>` does it with an installed one.
 import assert from "node:assert";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -7,7 +8,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
 const windows = process.platform === "win32";
-const program = resolve(import.meta.dirname, "../../target/debug", windows ? "envi-authenticator.exe" : "envi-authenticator");
+const program = process.argv[2] ?? resolve(import.meta.dirname, "../../target/debug", windows ? "envi-authenticator.exe" : "envi-authenticator");
 const folder = mkdtempSync(join(tmpdir(), "envi-"));
 mkdirSync(join(folder, "home"));
 const env = {
@@ -38,7 +39,9 @@ try {
     if (reply.answer !== "not_running") break;
     await wait(500);
   }
-  assert.deepEqual(reply, { answer: "no_match" });
+  // An installed app ignores the throwaway folder, so only the answer itself matters there.
+  if (process.argv[2]) assert.ok(reply && reply.answer !== "not_running", JSON.stringify(reply));
+  else assert.deepEqual(reply, { answer: "no_match" });
   await wait(2000);
   assert.equal(ended, false, "the app stopped by itself");
   console.log("The app starts and answers a browser.");

@@ -5,3 +5,7 @@ dist/
 .env
 .env.*
 !.env.example
+android/
+ios/
+out/
+cert.txt

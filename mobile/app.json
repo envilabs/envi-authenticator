@@ -2,7 +2,7 @@
   "expo": {
     "name": "Envi Authenticator",
     "slug": "envi-authenticator",
-    "version": "0.1.0",
+    "version": "0.1.2",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": [
@@ -21,6 +21,7 @@
     },
     "android": {
       "package": "com.envilabs.authenticator",
+      "versionCode": 102,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-android.png",
@@ -51,7 +52,7 @@
         "expo-image-picker",
         {
           "photosPermission": false,
-          "cameraPermission": false,
+          "cameraPermission": "The camera reads the QR codes sites show you. Pictures stay on this phone.",
           "microphonePermission": false
         }
       ],
@@ -82,7 +83,8 @@
       ],
       "expo-sharing",
       "expo-font",
-      "expo-system-ui"
+      "expo-system-ui",
+      "expo-web-browser"
     ],
     "owner": "shellhakiis-team"
   }

@@ -5,25 +5,25 @@
 
 # Envi Authenticator
 
-A free, open-source app for sign-in codes on Mac, Windows and Linux. Codes fill themselves in through a browser
-extension, so you don't reach for your phone.
+A free, open-source app for sign-in codes on Mac, Windows, Linux and Android, and on iPhone in the browser. On a computer,
+codes fill themselves in through a browser extension, so you don't reach for your phone.
 
 ## Get it
 
-On a Mac, run this in Terminal. It puts the app in Applications and opens it:
+[envisecrets.com/authenticator](https://envisecrets.com/authenticator) finds the right one for your device. By hand:
 
-```bash
-curl -fsSL https://install.envisecrets.com/authenticator.sh | sh
-```
+| | |
+|---|---|
+| Mac | `curl -fsSL https://install.envisecrets.com/authenticator.sh \| sh`, or the `.dmg` |
+| Linux | The same line, or the `.deb`, `.rpm` or `.AppImage` |
+| Windows | `irm https://install.envisecrets.com/authenticator.ps1 \| iex`, or the `-setup.exe` |
+| Android | The `.apk` |
+| iPhone | [authenticator.envisecrets.com](https://authenticator.envisecrets.com), then Share and Add to Home Screen |
 
-You can also download the `.dmg` from [Releases](https://github.com/envilabs/envi-authenticator/releases/latest). The
-app isn't registered with Apple yet, so macOS blocks that copy at first. To allow it, open System Settings, then Privacy
-& Security, and press Open Anyway.
+The files are in [Releases](https://github.com/envilabs/envi-authenticator/releases/latest). Apple and Microsoft haven't
+checked the app, so they warn about a file that came through a browser. The commands avoid that.
 
-On a phone or any other computer, use the web app at
-[authenticator.envisecrets.com](https://authenticator.envisecrets.com) and add it to your home screen. Windows and Linux
-apps are coming soon. The browser extension isn't in the extension stores yet: load the `extension` folder yourself, or
-click a code to copy it.
+The browser extension isn't in the extension stores yet: load the `extension` folder yourself, or click a code to copy it.
 
 ## What is here
 
@@ -34,7 +34,7 @@ click a code to copy it.
 | `app` | The desktop app: a [Tauri](https://tauri.app) window over the Rust core |
 | `api` | The sync server. It stores locked items it can't open |
 | `web`, `crates/web` | The same app in a browser, which can be added to a phone's home screen |
-| `mobile` | The phone app, not released yet |
+| `mobile` | The Android app |
 | `extension` | Finds the code field on a page and fills it |
 
 [How it works](docs/architecture.md) explains the whole design from the ground up.
@@ -83,6 +83,15 @@ bun run test
 ```
 
 The extension and app tests open a real browser. They use made-up accounts and a temporary browser profile, never yours.
+
+## Release
+
+`make release-patch`, `release-minor` or `release-major` raises the version everywhere and pushes a tag.
+[release.yml](.github/workflows/release.yml) then builds the files for every system, installs and starts each once, and
+publishes them together. To get the same files without a release, run the Build workflow by hand.
+
+The Android app is signed with a key of ours. `mobile/scripts/signing-key.sh` makes it, once, and gives it to GitHub. Back
+that key up: without it, nobody who has the app can get an update.
 
 ## License
 
