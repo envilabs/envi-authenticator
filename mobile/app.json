@@ -85,7 +85,8 @@
       "expo-sharing",
       "expo-font",
       "expo-system-ui",
-      "expo-web-browser"
+      "expo-web-browser",
+      "./plugins/withAndroidSigningSchemes.js"
     ],
     "owner": "shellhakiis-team"
   }
