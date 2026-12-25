@@ -160,7 +160,9 @@ jobs:
           rm -f "$RUNNER_TEMP/key.p12"
           mkdir out && cp android/app/build/outputs/apk/release/app-release.apk "out/$name.apk"
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$signer" verify --print-certs "out/$name.apk" | tee cert.txt
+          "$signer" verify --verbose --print-certs "out/$name.apk" | tee cert.txt
+          # Every scheme, so no Android version is left guessing how to check the file.
+          for scheme in v1 v2 v3; do grep -q "Verified using $scheme scheme.*: true" cert.txt || { echo "::error::APK is not signed with the $scheme scheme"; exit 1; }; done
           if [ "$RELEASE" = true ] && grep -q "Android Debug" cert.txt; then echo "::error::Signed with the test key"; exit 1; fi
 
       - name: Let the emulator use the machine
@@ -168,7 +170,7 @@ jobs:
       - name: Install it and start it
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 36
           target: google_apis
           arch: x86_64
           working-directory: mobile
