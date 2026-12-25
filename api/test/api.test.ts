@@ -3,7 +3,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { getPlatformProxy } from "wrangler";
-import worker, { type Env } from "../src/worker";
+import worker, { Counts, type Env } from "../src/worker";
 
 const proxy = await getPlatformProxy<Env>({ persist: false, envFiles: [] });
 process.on("exit", () => void proxy.dispose());
@@ -170,4 +170,13 @@ test("bad requests change nothing", async () => {
   expect((await since(0)).items).toEqual([]);
   flooded = true;
   expect((await since(0)).status).toBe(429);
+});
+
+test("the admin page gets totals, and the public address never does", async () => {
+  await setUp("ada");
+  await setUp("bob", "b".repeat(32));
+  await send([item(1, 0), item(2, 0)]);
+  const answer = await Counts.fetch(new Request("https://counts/"), env);
+  expect(await answer.json()).toEqual({ people: 2, codes: 2 });
+  expect((await go("ada", "GET", "/counts")).status).toBe(404);
 });

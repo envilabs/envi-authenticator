@@ -236,6 +236,9 @@ gone. That is the price of us not being able to read them.
 the version its sender last saw. Otherwise the sender reads the news first, and the later change wins. Removed codes
 wait in the trash for 30 days on every computer, and after that only an empty box is left on the server.
 
+**What we count.** How many people sync and how many boxes there are in all, never whose they are. Nothing else leaves
+the server.
+
 **What a dishonest server could still do** is hold back news, or delete its copy. It can't read, change or swap codes:
 each box names its item and version inside the lock. If it goes back in time, computers send their newer items again.
 

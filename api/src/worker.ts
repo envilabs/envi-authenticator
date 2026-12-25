@@ -214,6 +214,15 @@ async function route(env: Env, request: Request): Promise<Response> {
   throw new Problem(404, "not_found");
 }
 
+// What the Envi admin page reads, over a private service binding: totals only, never whose. It has no public address,
+// because only the default export below answers the internet.
+export const Counts = {
+  async fetch(_: Request, env: Env): Promise<Response> {
+    // Removed codes can't be told apart, because everything here is locked.
+    return json(await env.DB.prepare(`SELECT (SELECT count(*) FROM accounts) AS people, (SELECT count(*) FROM items) AS codes`).first());
+  },
+};
+
 export default {
   async fetch(request, env) {
     try {
