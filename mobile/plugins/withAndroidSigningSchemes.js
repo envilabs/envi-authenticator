@@ -1,7 +1,8 @@
-// Sign the Android app with every scheme Android understands, not only v2.
+// Sign the Android app with v2 and v3, not only v2.
 //
 // With minSdk 24 the build tools default to v2 alone. That installs on modern
-// phones, but v1+v2+v3 is the widest compatibility Android offers, and v3 is
+// phones, but v2+v3 is the widest compatibility that matters at minSdk 24 (v1 is only for
+// Android 6 and older, which this app does not run on), and v3 is
 // what lets the signing key rotate one day without people uninstalling first.
 // The key itself still comes from CI's injected signing properties; this only
 // turns the schemes on. The template's release build type points at the debug
