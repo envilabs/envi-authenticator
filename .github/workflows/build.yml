@@ -23,8 +23,8 @@ jobs:
         include:
           - { name: mac, os: macos-latest, bundles: dmg, args: --target universal-apple-darwin, targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
           - { name: windows, os: windows-latest, bundles: nsis }
-          # The oldest supported Ubuntu, so the app also runs on older systems.
-          - { name: linux, os: ubuntu-22.04, bundles: "deb,rpm,appimage" }
+          # Older versions lack the screen capture library (PipeWire 1) that scanning a QR code needs.
+          - { name: linux, os: ubuntu-24.04, bundles: "deb,rpm,appimage" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
