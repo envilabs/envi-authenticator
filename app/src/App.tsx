@@ -1,7 +1,7 @@
 // The app itself. main.tsx starts it on the desktop, and web/src/main.tsx on the web.
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Add } from "./Add";
-import { api, type Codes, isMac, type Read, says, title } from "./api";
+import { api, type Codes, isMac, onWeb, type Read, says, title } from "./api";
 import { Backup, OpenBackup } from "./Backup";
 import { Camera } from "./Camera";
 import { Confirm, EditAccount } from "./Details";
@@ -11,6 +11,7 @@ import { Import } from "./Import";
 import { Preferences } from "./Preferences";
 import { Sync } from "./Sync";
 import { SignOut } from "./SignOut";
+import { UpdateBar } from "./Update";
 
 type Screen = { at: "home" } | { at: "add" } | { at: "confirm"; read: Read } | { at: "open backup"; from: string } | { at: "import" } | { at: "backup" } | { at: "sync" } | { at: "edit"; id: string } | { at: "settings" } | { at: "sign out" };
 type Toast = { text: string; action?: { name: string; run: () => void } };
@@ -145,6 +146,7 @@ export function App({ extra }: { extra?: ReactNode }) {
   return (
     <>
       {view}
+      {!onWeb && screen.at === "home" && <UpdateBar />}
       <Camera />
       {toast && (
         <div className="toast" role="status">

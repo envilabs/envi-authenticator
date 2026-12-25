@@ -19,6 +19,7 @@ use crate::keys::KeyStore;
 use crate::safe::{Safe, make_folder, now};
 use crate::sign_in::SignIn;
 use crate::sync::Sync;
+use crate::update::{Updates, look_for_updates};
 
 /// With the lock on, codes close this long after the app was last used.
 const LOCK_AFTER: u64 = 5 * 60;
@@ -28,6 +29,7 @@ pub struct App {
     pub safe: Arc<Safe>,
     pub sign_in: SignIn,
     pub sync: Sync,
+    pub updates: Updates,
     pub browsers: Browsers,
     pub settings: Mutex<Settings>,
     drafts: Mutex<Drafts>,
@@ -46,6 +48,8 @@ pub struct Settings {
     pub lock: bool,
     /// The backup file this app keeps up to date.
     pub backup: Option<Place>,
+    /// The newest version a notification was about.
+    pub told_about: Option<String>,
 }
 
 impl App {
@@ -80,6 +84,7 @@ impl App {
             safe: Arc::new(Safe::new(folder.clone(), keys.clone())),
             sign_in: SignIn::new(&pages, &api, keys.clone()),
             sync: Sync::new(&sync, keys.clone()),
+            updates: Updates::default(),
             browsers: Browsers::new(home, folder).map_err(|e| e.to_string())?,
             settings: Mutex::new(settings),
             drafts: Mutex::default(),
@@ -174,6 +179,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
@@ -197,6 +204,7 @@ pub fn run() {
             answer_browsers(app.handle().clone(), state.clone());
             lock_when_away(app.handle().clone(), state.clone());
             sync_when_needed(app.handle().clone(), state.clone());
+            look_for_updates(app.handle().clone(), state.clone());
             std::thread::spawn(move || {
                 loop {
                     // Settings shows a problem with the backup.

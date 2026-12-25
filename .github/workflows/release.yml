@@ -25,6 +25,13 @@ jobs:
           KEY: ${{ secrets.ANDROID_KEYSTORE }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: '[ -n "$KEY" ] && [ -n "$PASSWORD" ] || { echo "::error::Run mobile/scripts/signing-key.sh once, then release again."; exit 1; }'
+      - name: The key for updates is there
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEY" ] && [ -n "$PASSWORD" ] && [ -n "$(jq -r .plugins.updater.pubkey app/src-tauri/tauri.conf.json)" ] ||
+            { echo "::error::Run app/scripts/update-key.sh once, put the public half in tauri.conf.json, then release again."; exit 1; }
 
   build:
     needs: check
@@ -37,6 +44,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: files
@@ -51,6 +59,8 @@ jobs:
           for end in _universal.dmg _x64-setup.exe _amd64.deb .x86_64.rpm _amd64.AppImage _android.apk; do
             ls *"$end" > /dev/null || { echo "::error::No file ends with $end"; exit 1; }
           done
+          # Installed apps look at latest.json for a new version.
+          node ../app/scripts/latest.mjs "${GITHUB_REF_NAME#v}" .
           sha256sum * > checksums.txt
           cat checksums.txt
           gh release create "$GITHUB_REF_NAME" * --verify-tag --title "Envi Authenticator $GITHUB_REF_NAME" --generate-notes

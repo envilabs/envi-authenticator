@@ -1,0 +1,87 @@
+# Updates a real app from an old version to a new one on every system, with throwaway keys. Run it by hand before a
+# release that changes how updates work: a release that can't update itself can't be fixed by an update.
+name: Update test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install what the app needs on Linux
+        if: runner.os == 'Linux'
+        run: >
+          sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+          librsvg2-dev libxdo-dev libssl-dev libpipewire-0.3-dev libegl-dev libgbm-dev libdbus-1-dev libclang-dev
+          xvfb patchelf file
+      - run: bun install --frozen-lockfile
+        working-directory: app
+      - if: runner.os != 'Linux'
+        run: node app/test/update.mjs
+      - if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a node app/test/update.mjs
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bun install --frozen-lockfile
+      - name: Build an old and a new version
+        env:
+          NODE_ENV: production
+          CI: 1
+          # This machine, as the emulator sees it.
+          EXPO_PUBLIC_RELEASES: http://10.0.2.2:8973
+        run: |
+          mkdir out
+          build() {
+            jq --arg v "$1" --argjson c "$2" '.expo.version = $v | .expo.android.versionCode = $c' app.json > app.new && mv app.new app.json
+            bunx expo prebuild --platform android --no-install --clean
+            sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
+            (cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64)
+            cp android/app/build/outputs/apk/release/app-release.apk "out/$1.apk"
+          }
+          build 0.0.1 1
+          build 9.0.0 90000
+          mkdir -p served/latest/download served/download/v9.0.0
+          echo '{"version":"9.0.0"}' > served/latest/download/latest.json
+          cp out/9.0.0.apk served/download/v9.0.0/Envi.Authenticator_9.0.0_android.apk
+      - name: Let the emulator use the machine
+        run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Update it
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          working-directory: mobile
+          script: bash test/update.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screens
+          path: mobile/screens

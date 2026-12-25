@@ -9,6 +9,7 @@ mod safe;
 mod scan;
 mod sign_in;
 mod sync;
+mod update;
 
 fn main() {
     // Browsers start this same program to reach the running app. That copy only passes messages along.

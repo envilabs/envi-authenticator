@@ -25,6 +25,7 @@ export function fakeApp({ names, locked = false, person = null, first = true }) 
     return { ...a, issuer: d.issuer, name: d.name, sites: d.site ? [d.site] : [] };
   };
   let endSignIn;
+  const update = { version: null, percent: null, checkedAt: null, problem: null };
   let byPassword = "on";
   const turnOn = () => void (settings.sync = { on: true, syncedAt: Date.now() / 1000, problem: null });
   const commands = {
@@ -88,9 +89,12 @@ export function fakeApp({ names, locked = false, person = null, first = true }) 
     sync_recovery_key: () => "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF",
     sync_start_over: () => void (first = true),
     copy_text: () => {},
+    update: () => ({ ...update }),
+    check_for_update: () => window.fake.update({ checkedAt: Date.now() / 1000 }),
+    install_update: () => window.fake.update({ percent: 0, problem: null }),
     hide: () => {},
   };
-  window.fake = { calls, tell, settings, signIn: (p) => endSignIn(p) };
+  window.fake = { calls, tell, settings, signIn: (p) => endSignIn(p), update: (now) => { Object.assign(update, now); tell("update"); } };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
   window.__TAURI_INTERNALS__ = {
     transformCallback: (run) => run,

@@ -4,6 +4,7 @@ import { when } from "./Backup";
 import { api, isMac, onWeb, type Removed, says, type Settings, subtitle, title } from "./api";
 import { Badge } from "./Badge";
 import { Page } from "./Page";
+import { UpdateSetting } from "./Update";
 
 export function Preferences({ onBack, onBackup, onSync, onSignOut, extra }: { extra?: ReactNode; onBack: () => void; onBackup: () => void; onSync: () => void; onSignOut: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -84,6 +85,7 @@ export function Preferences({ onBack, onBackup, onSync, onSignOut, extra }: { ex
           </Setting>
         )}
         {extra}
+        {!onWeb && <UpdateSetting version={settings.version} />}
       </section>
       {removed.length > 0 && (
         <section>
@@ -101,7 +103,7 @@ export function Preferences({ onBack, onBackup, onSync, onSignOut, extra }: { ex
       )}
       <footer>
         {!onWeb && <><span>Open from anywhere</span><kbd>{isMac ? "⌘⇧2" : "Ctrl+Shift+2"}</kbd></>}
-        <span className="version">Version {settings.version}</span>
+        {onWeb && <span className="version">Version {settings.version}</span>}
       </footer>
     </Page>
   );

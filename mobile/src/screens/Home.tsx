@@ -9,6 +9,7 @@ import type { Shown } from "../core/vault";
 import { Hero, spaced, useHurry } from "../Hero";
 import { Badge, EMBER, fonts, Icon, IconButton, Names, Note, subtitle, title, useColours, Words } from "../look";
 import { type Screen, useShared } from "../state";
+import { UpdateBar } from "../update";
 import { AddForm } from "./Add";
 
 export function Home({ navigation }: Screen<"Home">) {
@@ -46,7 +47,7 @@ export function Home({ navigation }: Screen<"Home">) {
   }, [vault]);
   const edit = useCallback((id: string) => navigation.navigate("Edit", { id }), [navigation]);
 
-  if (!codes.length) return <AddForm first navigation={navigation} />;
+  if (!codes.length) return <View style={{ flex: 1, backgroundColor: c.bg }}><AddForm first navigation={navigation} /><UpdateBar /></View>;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: top, paddingLeft: left, paddingRight: right }}>
       <View style={{ flex: 1, width: "100%", maxWidth: 560, alignSelf: "center" }}>
@@ -72,6 +73,7 @@ export function Home({ navigation }: Screen<"Home">) {
           <Note style={{ padding: 40, textAlign: "center" }}>Nothing matches “{words.trim()}”.</Note>
         )}
       </View>
+      <UpdateBar />
     </View>
   );
 }

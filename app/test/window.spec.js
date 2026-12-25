@@ -307,3 +307,30 @@ test("every app to move from has its own steps", async ({ page }) => {
   }
   await expect(page.locator(".apps")).toBeVisible();
 });
+
+test("a new version shows a bar, installs with one press, and says when it fails", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".update")).toHaveCount(0);
+  const update = (now) => page.evaluate((n) => window.fake.update(n), now);
+  await update({ version: "0.2.0" });
+  await expect(page.locator(".update")).toContainText("Version 0.2.0 is here");
+  await page.getByRole("button", { name: "Update" }).click();
+  await update({ percent: 42 });
+  await expect(page.locator(".update")).toHaveText("Updating 42%");
+  await update({ percent: null, problem: "The update didn't finish. Try again." });
+  await page.getByRole("button", { name: "Try again" }).click();
+  expect(await calls(page, "install_update")).toHaveLength(2);
+  await update({ percent: null, problem: null });
+  await page.getByRole("button", { name: "Later" }).click();
+  await expect(page.locator(".update")).toHaveCount(0);
+  // Settings still has it.
+  await page.getByLabel("Settings").click();
+  await expect(page.getByText("Version 0.2.0 is here.")).toBeVisible();
+});
+
+test("Settings looks for a new version when asked", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Settings").click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(page.getByText("The newest. Checked")).toBeVisible();
+});

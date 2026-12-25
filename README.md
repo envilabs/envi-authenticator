@@ -93,6 +93,20 @@ publishes them together. To get the same files without a release, run the Build 
 The Android app is signed with a key of ours. `mobile/scripts/signing-key.sh` makes it, once, and gives it to GitHub. Back
 that key up: without it, nobody who has the app can get an update.
 
+### Updates
+
+Apps look for a new version when they start and every six hours, and show a bar with an Update button. They read
+`latest.json` from the newest release, which `app/scripts/latest.mjs` writes after checking every signature.
+
+- **Computers** use [Tauri's updater](https://v2.tauri.app/plugin/updater/). It only installs files signed with our update
+  key, which is another key than Android's. `app/scripts/update-key.sh` makes it, once. Back it up: without it, no
+  installed app can update itself.
+- **Android** downloads the new file and Android itself asks the person before installing it.
+- **The web app** is always the newest version.
+
+After changing any of this, run the Update test workflow by hand. It updates a real old app on every system.
+`node app/test/update.mjs` does the same on your own computer.
+
 ## License
 
 [MIT](LICENSE)

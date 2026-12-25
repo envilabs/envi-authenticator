@@ -21,6 +21,7 @@ use crate::safe::now;
 use crate::scan;
 use crate::sign_in::Person;
 use crate::sync::{self, Begin, ByPassword};
+use crate::update;
 
 type Shared<'a> = State<'a, Arc<App>>;
 
@@ -62,6 +63,9 @@ pub fn all() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         sync_password,
         sync_set_password,
         copy_text,
+        update,
+        check_for_update,
+        install_update,
         hide
     ]
 }
@@ -261,6 +265,22 @@ fn settings(window: AppHandle, app: Shared) -> Result<SettingsShown, String> {
         // From tauri.conf.json, which `make release` updates.
         version: window.package_info().version.to_string(),
     })
+}
+
+#[tauri::command(async)]
+fn update(app: Shared) -> update::Shown {
+    app.updates.shown()
+}
+
+#[tauri::command]
+async fn check_for_update(window: AppHandle, app: Shared<'_>) -> Result<(), &'static str> {
+    app.updates.check(&window).await
+}
+
+#[tauri::command]
+async fn install_update(window: AppHandle, app: Shared<'_>) -> Result<(), ()> {
+    app.updates.install(&window).await;
+    Ok(())
 }
 
 /// Asks who is there both ways, so nobody can switch it off at an unlocked computer, and nobody can switch it on

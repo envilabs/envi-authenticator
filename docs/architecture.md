@@ -342,6 +342,9 @@ holding your unlocked phone. It isn't part of the encryption, so it doesn't stop
 phone apps get, so it runs in a hidden page, which has a faster one. The page holds only our script and its rules block
 all network use.
 
+**Updates.** The app asks GitHub for the newest version number and makes the file's address itself. Android only replaces
+an app with a file signed with the same key, and asks the person first.
+
 **What is weaker than the desktop app.** Rust wipes setup keys from memory after use. JavaScript can't, so they stay in
 the app's memory until the system reuses it.
 

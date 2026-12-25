@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Problem } from "./core/account";
 import type { Envi } from "./core/envi";
 import type { Read, Shown, Vault } from "./core/vault";
+import type { Updates } from "./update";
 
 export type Toast = { text: string; action?: { name: string; run: () => void } };
 export type Shared = {
@@ -17,6 +18,7 @@ export type Shared = {
   choose: (id: string | null) => void;
   toast: (toast: Toast) => void;
   canLock: boolean;
+  updates: Updates;
 };
 const Context = createContext<Shared | null>(null);
 export const Provide = Context.Provider;

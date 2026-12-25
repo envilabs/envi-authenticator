@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: mac, os: macos-latest, bundles: dmg, args: --target universal-apple-darwin, targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
+          - { name: mac, os: macos-latest, bundles: "app,dmg", args: --target universal-apple-darwin, targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
           - { name: windows, os: windows-latest, bundles: nsis }
           # Older versions lack the screen capture library (PipeWire 1) that scanning a QR code needs.
           - { name: linux, os: ubuntu-24.04, bundles: "deb,rpm,appimage" }
@@ -68,9 +68,12 @@ jobs:
           echo "APPLE_SIGNING_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
 
       - name: Build
-        run: bun tauri build ${{ matrix.args }} --bundles ${{ matrix.bundles }}
+        # A release also makes a signed file for each system, which installed apps update themselves with.
+        run: bun tauri build ${{ matrix.args }} --bundles ${{ matrix.bundles }} ${{ inputs.release && '--config src-tauri/release.json' || '' }}
         working-directory: app
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           # AppImage tools are AppImages themselves, and GitHub's machines can't mount those.
           APPIMAGE_EXTRACT_AND_RUN: 1
 
@@ -78,7 +81,10 @@ jobs:
         shell: bash
         run: |
           mkdir out
-          find target -path '*/bundle/*' \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} out/ \;
+          find target -path '*/bundle/*' \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.sig' -o -name '*.app.tar.gz' \) -exec cp {} out/ \;
+          # The Mac's update file has no version in its name.
+          version=$(jq -r .version app/src-tauri/tauri.conf.json)
+          for file in out/*.app.tar.gz*; do [ -e "$file" ] && mv "$file" "out/Envi.Authenticator_${version}_universal.app.tar.gz${file##*.app.tar.gz}"; done
           ls -l out && [ -n "$(ls out)" ]
 
       # The installed app has to start, not only the one in the build folder.

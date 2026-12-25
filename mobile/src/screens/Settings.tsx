@@ -1,10 +1,10 @@
 // Settings: sync, the lock, the backup and removed codes.
-import Constants from "expo-constants";
 import { useState } from "react";
 import { View } from "react-native";
 import { Badge, Button, Names, Note, Page, Problems, Section, Setting, subtitle, Switch, title } from "../look";
 import { confirmPerson } from "../phone";
 import { type Screen, useShared, useWork } from "../state";
+import { UPDATES, UpdateSetting, VERSION } from "../update";
 import { when } from "./Backup";
 
 export function Settings({ navigation }: Screen<"Settings">) {
@@ -35,11 +35,12 @@ export function Settings({ navigation }: Screen<"Settings">) {
           <Switch label="Lock" on={lock && canLock} disabled={!canLock || busy} onChange={setLock} />
         </Setting>
       </Section>
-      <Section last={!removed.length}>
+      <Section last={!UPDATES && !removed.length}>
         <Setting name="Backup" problem={stale} about={!backedUpAt ? (synced.on ? "None yet. Sync keeps your codes on your other devices." : "None yet. If you lose this phone, you lose your codes.") : stale ? `Your codes changed since the last one, ${when(backedUpAt)}.` : `Last backup ${when(backedUpAt)}`}>
           <Button small onPress={() => navigation.navigate("Backup")}>Open</Button>
         </Setting>
       </Section>
+      {UPDATES && <Section last={!removed.length}><UpdateSetting /></Section>}
       {!!removed.length && (
         <Section last>
           <Note>Removed in the last 30 days</Note>
@@ -52,7 +53,7 @@ export function Settings({ navigation }: Screen<"Settings">) {
           ))}
         </Section>
       )}
-      <Note>Version {Constants.expoConfig?.version}</Note>
+      {!UPDATES && <Note>Version {VERSION}</Note>}
     </Page>
   );
 }

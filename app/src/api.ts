@@ -28,6 +28,8 @@ export type Details = { issuer: string; name: string; site: string };
 export type Person = { email: string; username: string | null };
 export type Browser = { name: string; connected: boolean };
 export type Removed = { id: string; issuer: string; name: string };
+/** `percent` is set while the new version is being installed. */
+export type Update = { version: string | null; percent: number | null; checkedAt: number | null; problem: string | null };
 export type Settings = { lock: boolean; canLock: boolean; browsers: Browser[]; person: Person | null; sync: Synced; signedOut?: boolean; backup: Place | null; backupProblem: string | null; version: string };
 
 const timed = (accounts: Omit<Account, "expires">[]): Account[] => {
@@ -90,8 +92,11 @@ export const api = {
   copyText: (text: string) => invoke<void>("copy_text", { text }),
   /** Web only: how many changes would be lost by signing out. */
   unsent: () => invoke<number>("unsent"),
+  update: () => invoke<Update>("update"),
+  checkForUpdate: () => invoke<void>("check_for_update"),
+  installUpdate: () => invoke<void>("install_update"),
   hide: () => invoke<void>("hide"),
-  on: (event: "changed" | "shown" | "synced" | "backup_failed", run: () => void) => {
+  on: (event: "changed" | "shown" | "synced" | "backup_failed" | "update", run: () => void) => {
     const stop = listen(event, run);
     return () => void stop.then((off) => off());
   },

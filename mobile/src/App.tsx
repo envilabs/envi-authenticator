@@ -18,6 +18,7 @@ import { Button, Mark, Note, Problems, useColours, Words } from "./look";
 import { canLock, clearShared, confirmPerson, phone } from "./phone";
 import { Provide, says, type Screens, type Toast, useFresh, useWork } from "./state";
 import { Stretcher } from "./Stretcher";
+import { useUpdates } from "./update";
 import { Add } from "./screens/Add";
 import { Backup } from "./screens/Backup";
 import { Camera } from "./screens/Camera";
@@ -145,7 +146,8 @@ function Open({ vault, envi, told, canLock }: { vault: Vault; envi: Envi; told: 
   const [chosen, choose] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const navigation = useNavigationContainerRef<Screens>();
-  const shared = useMemo(() => ({ vault, envi, synced, codes, refresh, chosen, choose, toast: setToast, canLock }), [vault, envi, synced, codes, refresh, chosen, canLock]);
+  const updates = useUpdates();
+  const shared = useMemo(() => ({ vault, envi, synced, codes, refresh, chosen, choose, toast: setToast, canLock, updates }), [vault, envi, synced, codes, refresh, chosen, canLock, updates]);
 
   useEffect(() => {
     told.current = () => { reread(); setSynced(envi.shown()); };
@@ -192,16 +194,16 @@ function Open({ vault, envi, told, canLock }: { vault: Vault; envi: Envi; told: 
           <Stack.Screen name="Sync" component={Sync} />
         </Stack.Navigator>
       </NavigationContainer>
-      {toast && <Message toast={toast} onClose={() => setToast(null)} />}
+      {toast && <Message toast={toast} raised={!updates.hidden} onClose={() => setToast(null)} />}
     </Provide>
   );
 }
 
-function Message({ toast, onClose }: { toast: Toast; onClose: () => void }) {
+function Message({ toast, raised, onClose }: { toast: Toast; /** Above the bar about a new version. */ raised: boolean; onClose: () => void }) {
   const c = useColours();
   const { bottom } = useSafeAreaInsets();
   return (
-    <View pointerEvents="box-none" style={{ position: "absolute", left: 16, right: 16, bottom: bottom + 16, alignItems: "center" }}>
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 16, right: 16, bottom: bottom + (raised ? 80 : 16), alignItems: "center" }}>
       <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 16, minHeight: 50, paddingHorizontal: 18, borderRadius: 15, backgroundColor: c.text }}>
         <Words size={15} colour={c.bg} style={{ flexShrink: 1 }}>{toast.text}</Words>
         {toast.action && (
