@@ -25,6 +25,7 @@ export function fakeApp({ names, locked = false, person = null, first = true }) 
     return { ...a, issuer: d.issuer, name: d.name, sites: d.site ? [d.site] : [] };
   };
   let endSignIn;
+  let byPassword = "on";
   const turnOn = () => void (settings.sync = { on: true, syncedAt: Date.now() / 1000, problem: null });
   const commands = {
     codes: () => (locked ? { state: "locked" } : { state: "open", accounts: saved.map(show), backup: !!settings.backup }),
@@ -74,10 +75,12 @@ export function fakeApp({ names, locked = false, person = null, first = true }) 
     settings: () => ({ ...settings, browsers: settings.browsers.map((b) => ({ ...b })) }),
     set_lock: ({ on }) => void (settings.lock = on),
     connect_browsers: ({ on }) => settings.browsers.map((b) => ((b.connected = on), b)),
-    sign_in: () => new Promise((done) => (endSignIn = (p) => done((settings.person = p)))),
+    sign_in: () => new Promise((done) => (endSignIn = (p) => { if (p) byPassword = "on"; done((settings.person = p)); })),
     cancel_sign_in: () => endSignIn(null),
     sign_out: () => void ((settings.person = null), (settings.sync = { on: false, syncedAt: null, problem: null })),
-    sync_begin: () => (first ? { state: "first", recoveryKey: "7K2M-9QXR-4TBV-0HNC-W5DJ-8EGP" } : { state: "join", code: "3FQ8-ZK1T-6MWA" }),
+    sync_begin: () => (first ? { state: "first", recoveryKey: "7K2M-9QXR-4TBV-0HNC-W5DJ-8EGP" } : (window.fake.password ? (turnOn(), { state: "done" }) : { state: "join", code: "3FQ8-ZK1T-6MWA", password: true })),
+    sync_password: () => byPassword,
+    sync_set_password: ({ on }) => void (byPassword = on ? "waiting" : "off"),
     sync_first: () => turnOn(),
     sync_joined: () => window.fake.letIn && (turnOn(), true),
     sync_recover: ({ code }) => { if (code !== "7K2M") throw "That recovery key doesn't open your codes. It has 24 letters and digits."; turnOn(); },

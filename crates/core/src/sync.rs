@@ -1,7 +1,8 @@
 //! Locks codes for the trip between someone's computers. The server only ever holds what comes out of here.
 //!
-//! One random key locks everything that is synced. Two things can carry it to another computer, both of them random
-//! codes that people read and type: the recovery key, and the short code a new computer shows.
+//! One random key locks everything that is synced. Three things can carry it to another computer: the key that the
+//! Envi password makes (`unlock.rs`), the recovery key, and the short code a new computer shows. The last two are random
+//! codes that people read and type.
 
 use std::fmt;
 
@@ -11,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::backup::{COST, stretch};
+use crate::unlock::PasswordKeys;
 use crate::vault::{Id, Written, random, seal, unseal};
 
 /// Letters and digits that can't be mistaken for each other. 32 of them, so each carries five bits.
@@ -68,6 +70,25 @@ impl SyncKey {
         let (salt, sealed) = copy.split_first_chunk()?;
         let key = Self::from_bytes(&unseal(&lock(&clean(code, RECOVERY_KEY)?, salt)?, &recovery_label(name), sealed)?)?;
         (key.name() == name).then_some(key)
+    }
+
+    /// The locked copy of this key that the Envi password opens. The server keeps it.
+    pub fn password_copy(&self, keys: &PasswordKeys) -> String {
+        BASE64.encode(&seal(&keys.newest(), &password_label(&self.name()), &self.bytes()))
+    }
+
+    /// `None` when the copy was made with a password that these keys don't know.
+    pub fn from_password(name: &str, copy: &str, keys: &PasswordKeys) -> Option<Self> {
+        let copy = BASE64.decode(copy.as_bytes()).ok()?;
+        let key = Self::from_bytes(&keys.locks().find_map(|lock| unseal(&lock, &password_label(name), &copy))?)?;
+        (key.name() == name).then_some(key)
+    }
+
+    /// True when the server's copy is missing, or was made before the last password change.
+    pub fn needs_password_copy(&self, keys: &PasswordKeys, copy: Option<&str>) -> bool {
+        let open =
+            |copy: &str| unseal(&keys.newest(), &password_label(&self.name()), &BASE64.decode(copy.as_bytes()).ok()?);
+        copy.and_then(open).is_none_or(|bytes| *bytes != *self.bytes())
     }
 
     /// Answers a new computer. `None` when the code doesn't belong to this request.
@@ -142,6 +163,10 @@ fn recovery_label(name: &str) -> Vec<u8> {
     format!("envi-authenticator recovery v1 {name}").into_bytes()
 }
 
+fn password_label(name: &str) -> Vec<u8> {
+    format!("envi-authenticator password v1 {name}").into_bytes()
+}
+
 fn join_label(request: &str, part: &str) -> Vec<u8> {
     format!("envi-authenticator join v1 {request} {part}").into_bytes()
 }
@@ -201,6 +226,52 @@ mod tests {
         assert!(SyncKey::from_recovery(&key.name(), &copy, &other).is_none());
         assert!(SyncKey::from_recovery(&key.name(), &copy, "").is_none());
         assert!(SyncKey::from_recovery(&key.name(), "AAAA", &code).is_none());
+    }
+
+    /// Writes an example for the phone app's tests: `cargo test -p authenticator-core writes_an_example -- --ignored`
+    #[test]
+    #[ignore = "only for making the example again"]
+    fn writes_an_example() {
+        use data_encoding::BASE64URL_NOPAD;
+        let key = SyncKey { name: [5; 16], key: [6; 32] };
+        let mut account =
+            crate::Account::from_link("otpauth://totp/GitHub:ada?secret=JBSWY3DPEHPK3PXP&issuer=GitHub").unwrap();
+        account.sites = crate::usual_site("GitHub").into_iter().collect();
+        let id: Id = serde_json::from_str("\"00112233445566778899aabbccddeeff\"").unwrap();
+        let item = Synced { account: Some(Written::new(&account)), removed_at: None, changed_at: 1_700_000_000 };
+        let (code, copy) = key.recovery();
+        let join = Join::new();
+        let example = serde_json::json!({
+            "key": BASE64URL_NOPAD.encode(&key.bytes()), "name": key.name(),
+            "item": { "id": id, "version": 3, "sealed": key.seal(&id, 3, &item) },
+            "password": key.password_copy(&PasswordKeys::from_bytes(&[3; 32]).unwrap()),
+            "recovery": { "code": *code, "copy": copy },
+            "join": { "request": join.request, "check": join.check, "code": *join.code },
+        });
+        std::fs::write("test/sync.json", serde_json::to_string_pretty(&example).unwrap() + "\n").unwrap();
+    }
+
+    #[test]
+    fn the_password_brings_the_sync_key_back_even_after_it_changed() {
+        let keys =
+            |list: &[u8]| PasswordKeys::from_bytes(&list.iter().flat_map(|n| [*n; 32]).collect::<Vec<_>>()).unwrap();
+        let (key, old) = (SyncKey::random(), keys(&[1]));
+        let copy = key.password_copy(&old);
+        let open = |keys: &PasswordKeys| SyncKey::from_password(&key.name(), &copy, keys).map(|k| k.bytes());
+        assert_eq!(open(&old).unwrap(), key.bytes());
+        assert!(!key.needs_password_copy(&old, Some(&copy)));
+
+        // Changed twice since: the oldest key still opens it, and then it is locked with the newest.
+        let changed = keys(&[3, 2, 1]);
+        assert_eq!(open(&changed).unwrap(), key.bytes());
+        assert!(key.needs_password_copy(&changed, Some(&copy)));
+        assert!(!key.needs_password_copy(&keys(&[3]), Some(&key.password_copy(&changed))));
+
+        assert!(open(&keys(&[9])).is_none(), "another password");
+        assert!(SyncKey::from_password(&SyncKey::random().name(), &copy, &old).is_none(), "another set of codes");
+        assert!(key.needs_password_copy(&old, None));
+        assert!(key.needs_password_copy(&old, Some("nonsense")));
+        assert!(key.needs_password_copy(&old, Some(&SyncKey::random().password_copy(&old))));
     }
 
     #[test]

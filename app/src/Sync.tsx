@@ -1,8 +1,9 @@
 // Sync: turning it on, joining from a second device, and letting one in.
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { api, type Begin, says, type Synced } from "./api";
+import { api, type Begin, type ByPassword, says, type Synced } from "./api";
 import { when } from "./Backup";
 import { Field, Page } from "./Page";
+import { Setting, Switch } from "./Preferences";
 
 /** `onBack` can be missing where sync is the first thing someone sets up. */
 export function Sync({ onBack }: { onBack?: () => void }) {
@@ -23,6 +24,10 @@ function On({ synced, onBack }: { synced: Synced; onBack?: () => void }) {
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
+  const [byPassword, setByPassword] = useState<ByPassword | null>(null);
+  // Without a connection there is nothing to show or change.
+  const look = useCallback(() => api.syncPassword().then(setByPassword, () => {}), []);
+  useEffect(() => void look(), [look, synced]);
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
@@ -45,10 +50,18 @@ function On({ synced, onBack }: { synced: Synced; onBack?: () => void }) {
         {synced.problem ? <p className="problem" role="status">{synced.problem}</p>
           : <p role="status">{synced.syncedAt ? `Up to date. Last checked ${when(synced.syncedAt)}.` : "Syncing"}</p>}
       </section>
+      {byPassword && <section>
+        <Setting name="Open with your Envi password" about={byPassword === "off" ? "New devices need a code from a device you have, or your recovery key."
+          : byPassword === "on" ? "On a new device, just sign in. Anyone with your password and your email could too."
+          : "Sign in once more on this device to finish."}>
+          {byPassword === "waiting" && <button className="button accent" disabled={busy} onClick={() => run(async () => { await api.signIn(); await look(); })}>Sign in</button>}
+          <Switch label="Open with your Envi password" on={byPassword !== "off"} disabled={busy} onChange={(on) => run(async () => { await api.syncSetPassword(on); await look(); })} />
+        </Setting>
+      </section>}
       <section>
         <form onSubmit={(e) => { e.preventDefault(); run(async () => { await api.syncLetIn(code); setCode(""); setDone("Done. Your codes will show up there in a moment."); }); }}>
-          <h2>Add a device</h2>
-          <p>Sign in on the other device and open Sync there. It shows a code. Only type a code from a device you can see.</p>
+          <h2>Add a device with a code</h2>
+          <p>For a device that shows a code after you sign in there. Only type a code from a device you can see.</p>
           <Field label="Code on the other device" value={code} onChange={setCode} />
           <p className="problem" role="alert">{problem}</p>
           <p className="note" role="status">{done}</p>
@@ -82,6 +95,7 @@ export function TurnOn({ onBack, onDone }: { onBack?: () => void; onDone: () => 
     }
   }, []);
   useEffect(() => void start(), [start]);
+  useEffect(() => { if (begin?.state === "done") onDone(); }, [begin]);
 
   // Ask every two seconds whether the other device has answered.
   const waiting = begin?.state === "join" && !problem;
@@ -104,9 +118,9 @@ export function TurnOn({ onBack, onDone }: { onBack?: () => void; onDone: () => 
     setBusy(false);
   }
 
-  if (!begin) return (
+  if (!begin || begin.state === "done") return (
     <Page title="Sync" onBack={onBack}>
-      {problem ? <><p className="problem" role="alert">{problem}</p><button className="button" onClick={start}>Try again</button></> : <p className="note">Checking your account</p>}
+      {problem ? <><p className="problem" role="alert">{problem}</p><button className="button" onClick={start}>Try again</button></> : <p className="note">Getting your codes</p>}
     </Page>
   );
   if (begin.state === "first") return (
@@ -138,6 +152,7 @@ export function TurnOn({ onBack, onDone }: { onBack?: () => void; onDone: () => 
       <output className="long-code" data-short>{begin.code}</output>
       {problem ? <><p className="problem" role="alert">{problem}</p><button className="button" onClick={start}>Get a new code</button></>
         : <p className="note" role="status">Waiting for the other device. The code works for 10 minutes.</p>}
+      {begin.password && <button className="button" disabled={busy} onClick={() => run(async () => { if (await api.signIn()) await start(); })}>Use your Envi password</button>}
       <p className="note">Can't get to that device? <button className="link" onClick={() => { setProblem(""); setRecovering(true); }}>Use your recovery key</button></p>
     </Page>
   );

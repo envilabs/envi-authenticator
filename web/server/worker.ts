@@ -1,5 +1,5 @@
 // The small server behind the web app. It signs people in with Envi Auth and passes locked codes on to the sync
-// server. Codes, setup keys and the keys that open them never come here.
+// server. Codes, setup keys and the keys that open them never come here, except in boxes that only the browser opens.
 //
 // The long-lived sign-in is in a cookie that the page can't read. The page only gets a token that works for ten
 // minutes.
@@ -8,6 +8,8 @@ export type Env = { ASSETS: Fetcher; AUTH_URL: string; AUTH_API_URL: string; API
 const CLIENT = "authenticator";
 const SIGN_IN = "__Host-sign-in";
 const ATTEMPT = "__Host-attempt";
+/** What the password opens, locked for one browser, on its way there. */
+const UNLOCK = "__Host-unlock";
 const HOUR = 3600;
 const HALF_YEAR = 180 * 24 * HOUR;
 
@@ -29,7 +31,7 @@ function goTo(place: string, cookies: string[]) {
   return new Response(null, { status: 302, headers });
 }
 
-type Tokens = { access_token: string; refresh_token: string; expires_in: number; id_token?: string };
+type Tokens = { access_token: string; refresh_token: string; expires_in: number; id_token?: string; sealed_key?: string; key_links?: string[] };
 type Claims = { iss: string; aud: string; exp: number; sub: string; email: string; username: string | null; nonce?: string };
 
 /** Asks Envi Auth. Null means it said no. It throws when Envi Auth can't be reached. */
@@ -57,6 +59,8 @@ async function startSignIn(env: Env, url: URL) {
     client_id: CLIENT, redirect_uri: `${url.origin}/callback`, response_type: "code", state: attempt.state, nonce: attempt.nonce,
     code_challenge: base64url(fingerprint), code_challenge_method: "S256",
   });
+  const key = url.searchParams.get("key");
+  if (key && /^[\w-]{43}$/.test(key)) query.set("unlock_key", key);
   // An hour, because making an account includes waiting for an email.
   return goTo(`${env.AUTH_URL}/authorize?${query}`, [cookie(ATTEMPT, Object.values(attempt).join("."), HOUR)]);
 }
@@ -72,7 +76,8 @@ async function finishSignIn(env: Env, request: Request, url: URL) {
   // This sign-in takes the place of the one this browser had.
   const old = readCookie(request, SIGN_IN);
   if (old) await auth(env, "/revoke", { token: old }).catch(() => null);
-  return goTo("/", [done, cookie(SIGN_IN, tokens.refresh_token, HALF_YEAR)]);
+  return goTo("/", [done, cookie(SIGN_IN, tokens.refresh_token, HALF_YEAR),
+    tokens.sealed_key ? cookie(UNLOCK, [tokens.sealed_key, ...(tokens.key_links ?? [])].join("."), HOUR / 6) : cookie(UNLOCK, "", 0)]);
 }
 
 /** Swaps the cookie for a short-lived token. Envi Auth gives a new cookie value each time. */
@@ -81,15 +86,17 @@ async function session(env: Env, request: Request) {
   const tokens = token && (await auth(env, "/token", { grant_type: "refresh_token", refresh_token: token }));
   const person = tokens && claims(env, tokens.access_token);
   if (!tokens || !person) return reply(401, { code: "sign_in" }, token ? [cookie(SIGN_IN, "", 0)] : []);
+  const [key, ...links] = readCookie(request, UNLOCK)?.split(".") ?? [];
   return reply(200, {
     token: tokens.access_token, seconds: tokens.expires_in, person: { id: person.sub, email: person.email, username: person.username ?? null },
-  }, [cookie(SIGN_IN, tokens.refresh_token, HALF_YEAR)]);
+    ...(key ? { unlock: { key, links } } : {}),
+  }, [cookie(SIGN_IN, tokens.refresh_token, HALF_YEAR), ...(key ? [cookie(UNLOCK, "", 0)] : [])]);
 }
 
 async function signOut(env: Env, request: Request) {
   const token = readCookie(request, SIGN_IN);
   if (token) await auth(env, "/revoke", { token }).catch(() => null);
-  return reply(200, {}, [cookie(SIGN_IN, "", 0)]);
+  return reply(200, {}, [cookie(SIGN_IN, "", 0), cookie(UNLOCK, "", 0)]);
 }
 
 /** Everything under /api goes to the sync server as it is, without cookies. */

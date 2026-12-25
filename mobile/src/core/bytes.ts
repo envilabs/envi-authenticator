@@ -27,3 +27,9 @@ export function join(...parts: Uint8Array[]): Uint8Array {
   }
   return whole;
 }
+
+export const toBase64Url = (bytes: Uint8Array) => toBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const fromBase64Url = (from: string) => (/^[\w-]*$/.test(from) ? fromBase64(from.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(-from.length & 3)) : null);
+
+export const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+export const fromHex = (from: string) => (/^([0-9a-f]{2})*$/.test(from) ? Uint8Array.from(from.match(/../g) ?? [], (b) => parseInt(b, 16)) : null);

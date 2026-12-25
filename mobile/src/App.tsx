@@ -11,6 +11,8 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Alert, AppState, Linking, Platform, Pressable, StatusBar, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { LostKey, openVault, type Vault } from "./core/vault";
+import { connect, type Envi } from "./core/envi";
+import { outside, SignInPage } from "./envi";
 import { setupLinks } from "./core/import";
 import { Button, Mark, Note, Problems, useColours, Words } from "./look";
 import { canLock, clearShared, confirmPerson, phone } from "./phone";
@@ -24,13 +26,17 @@ import { Home } from "./screens/Home";
 import { Import, ImportFrom } from "./screens/Import";
 import { OpenFile } from "./screens/OpenFile";
 import { Settings } from "./screens/Settings";
+import { Sync } from "./screens/Sync";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 const Stack = createNativeStackNavigator<Screens>();
 /** How long the app may be left before it locks. Long enough to paste a code and come back. */
 const AWAY = 60_000;
+/** Signing in happens in the browser, and waits for an email. */
+const AWAY_SIGNING_IN = 10 * 60_000;
+const SYNC_EVERY = 5 * 60_000;
 
-type State = { at: "opening" } | { at: "problem"; text: string; lost: boolean } | { at: "locked"; vault: Vault } | { at: "open"; vault: Vault; canLock: boolean };
+type State = { at: "opening" } | { at: "problem"; text: string; lost: boolean } | { at: "locked"; vault: Vault; envi: Envi } | { at: "open"; vault: Vault; envi: Envi; canLock: boolean };
 
 export function App() {
   const [fonts, fontProblem] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold });
@@ -39,12 +45,15 @@ export function App() {
   const latest = useRef(state);
   latest.current = state;
   const left = useRef<number | null>(null);
+  /** Called when sync changed something. */
+  const told = useRef(() => {});
 
   const open = useCallback(async (startOver = false) => {
     try {
       const vault = await openVault(phone, startOver);
+      const envi = connect(vault, outside, () => told.current());
       const able = await canLock();
-      setState(able && vault.settings().lock && vault.codes().length ? { at: "locked", vault } : { at: "open", vault, canLock: able });
+      setState(able && vault.settings().lock && vault.codes().length ? { at: "locked", vault, envi } : { at: "open", vault, envi, canLock: able });
     } catch (e) {
       setState({ at: "problem", text: says(e), lost: e instanceof LostKey });
     }
@@ -63,12 +72,13 @@ export function App() {
       left.current = null;
       const was = latest.current;
       // A clock that went backwards says nothing about how long it was, so that locks too.
-      if (was.at !== "open" || (away >= 0 && away < AWAY)) return;
+      if (was.at !== "open") return;
+      if (away >= 0 && away < (was.envi.signingIn() ? AWAY_SIGNING_IN : AWAY)) return was.envi.wake();
       clearShared();
       if (was.canLock && was.vault.settings().lock && was.vault.codes().length) {
         was.vault.forget();
-        setState({ at: "locked", vault: was.vault });
-      }
+        setState({ at: "locked", vault: was.vault, envi: was.envi });
+      } else was.envi.wake();
     });
     return () => changed.remove();
   }, [open]);
@@ -82,10 +92,11 @@ export function App() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="default" />
-      {state.at === "open" && <Open vault={state.vault} canLock={state.canLock} />}
-      {state.at === "locked" && <Locked hidden={hidden} onOpen={() => setState({ at: "open", vault: state.vault, canLock: true })} />}
+      {state.at === "open" && <Open vault={state.vault} envi={state.envi} told={told} canLock={state.canLock} />}
+      {state.at === "locked" && <Locked hidden={hidden} onOpen={() => setState({ at: "open", vault: state.vault, envi: state.envi, canLock: true })} />}
       {state.at === "problem" && <Trouble text={state.text} lost={state.lost} onRetry={() => open()} onStartOver={() => open(true)} />}
       <Stretcher />
+      <SignInPage />
       {hidden && Platform.OS === "ios" && <Notice />}
     </SafeAreaProvider>
   );
@@ -125,14 +136,23 @@ function Trouble({ text, lost, onRetry, onStartOver }: { text: string; lost: boo
   );
 }
 
-function Open({ vault, canLock }: { vault: Vault; canLock: boolean }) {
+function Open({ vault, envi, told, canLock }: { vault: Vault; envi: Envi; told: { current: () => void }; canLock: boolean }) {
   const c = useColours();
   const read = useCallback(() => vault.codes(), [vault]);
-  const [codes, refresh] = useFresh(read);
+  const [codes, reread] = useFresh(read);
+  const [synced, setSynced] = useState(envi.shown);
+  const refresh = useCallback(() => { reread(); envi.wake(); }, [reread, envi]);
   const [chosen, choose] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const navigation = useNavigationContainerRef<Screens>();
-  const shared = useMemo(() => ({ vault, codes, refresh, chosen, choose, toast: setToast, canLock }), [vault, codes, refresh, chosen, canLock]);
+  const shared = useMemo(() => ({ vault, envi, synced, codes, refresh, chosen, choose, toast: setToast, canLock }), [vault, envi, synced, codes, refresh, chosen, canLock]);
+
+  useEffect(() => {
+    told.current = () => { reread(); setSynced(envi.shown()); };
+    envi.wake();
+    const timer = setInterval(envi.wake, SYNC_EVERY);
+    return () => { told.current = () => {}; clearInterval(timer); };
+  }, [envi, reread]);
 
   useEffect(() => {
     if (!toast) return;
@@ -169,6 +189,7 @@ function Open({ vault, canLock }: { vault: Vault; canLock: boolean }) {
           <Stack.Screen name="Edit" component={Edit} />
           <Stack.Screen name="Settings" component={Settings} />
           <Stack.Screen name="Backup" component={Backup} />
+          <Stack.Screen name="Sync" component={Sync} />
         </Stack.Navigator>
       </NavigationContainer>
       {toast && <Message toast={toast} onClose={() => setToast(null)} />}

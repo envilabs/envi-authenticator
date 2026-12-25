@@ -240,6 +240,23 @@ test("a second computer waits to be let in", async ({ page }) => {
   await expect(page.getByText("Up to date.")).toBeVisible();
 });
 
+test("the Envi password opens the codes, and that can be turned off", async ({ page }) => {
+  await open(page, { person: ADA, first: false });
+  await openSync(page);
+  await page.evaluate(() => (window.fake.password = true));
+  await page.getByRole("button", { name: "Use your Envi password" }).click();
+  await page.evaluate((p) => window.fake.signIn(p), ADA);
+  await expect(page.getByText("Up to date.")).toBeVisible();
+  const byPassword = page.getByRole("switch", { name: "Open with your Envi password" });
+  await expect(byPassword).toBeChecked();
+  await byPassword.click();
+  await expect(page.getByText("New devices need a code")).toBeVisible();
+  await byPassword.click();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.evaluate((p) => window.fake.signIn(p), ADA);
+  await expect(page.getByText("On a new device, just sign in.")).toBeVisible();
+});
+
 test("a recovery key works too, and starting over is asked twice", async ({ page }) => {
   await open(page, { person: ADA, first: false });
   await openSync(page);

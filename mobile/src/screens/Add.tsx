@@ -21,7 +21,7 @@ export const show = (go: Go, read: Read | null, replace = false) => {
 export const Add = ({ navigation }: Screen<"Add">) => <AddForm navigation={navigation} onBack={navigation.goBack} />;
 
 export function AddForm({ first, navigation, onBack }: { first?: boolean; navigation: Go; onBack?: () => void }) {
-  const { vault } = useShared();
+  const { vault, synced } = useShared();
   const c = useColours();
   const [key, setKey] = useState("");
   const { busy, problem, run } = useWork();
@@ -42,6 +42,7 @@ export function AddForm({ first, navigation, onBack }: { first?: boolean; naviga
         <View style={{ flex: 1 }}><Button disabled={busy} onPress={() => read(() => chooseFile(vault))}>Open a backup</Button></View>
       </View>
       <Button disabled={busy} onPress={() => navigation.navigate("Import")}>Move from another app</Button>
+      {first && !synced.on && <Button disabled={busy} onPress={() => navigation.navigate("Sync")}>Get codes from your Envi account</Button>}
       <Field label="Setup key" value={key} onChangeText={setKey} placeholder="Shown beside the QR code" returnKeyType="done" onSubmitEditing={() => key.trim() && read(() => vault.readText(key))} />
       <Button disabled={busy || !key.trim()} onPress={() => read(() => vault.readText(key))}>Continue</Button>
       <Problems>{problem}</Problems>

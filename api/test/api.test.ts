@@ -1,7 +1,7 @@
 // Runs the real Worker against a throwaway D1 database.
 import { beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { getPlatformProxy } from "wrangler";
 import worker, { type Env } from "../src/worker";
 
@@ -9,7 +9,7 @@ const proxy = await getPlatformProxy<Env>({ persist: false, envFiles: [] });
 process.on("exit", () => void proxy.dispose());
 const env: Env = { DB: proxy.env.DB, LIMIT: { limit: async () => ({ success: !flooded }) }, AUTH_URL: "https://auth.test", AUTH_API_URL: "https://api.auth.test" };
 let flooded = false;
-const sql = readFileSync("migrations/0001_start.sql", "utf8").replace(/--.*$/gm, "");
+const sql = readdirSync("migrations").sort().map((f) => readFileSync(`migrations/${f}`, "utf8")).join("\n").replace(/--.*$/gm, "");
 for (const s of sql.split(";").map((s) => s.trim()).filter(Boolean)) await env.DB.prepare(s).run();
 
 const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -55,10 +55,26 @@ test("only a good sign-in for Authenticator gets in", async () => {
   expect((await go("ada", "GET", "/account")).status).toBe(404);
 });
 
+test("the password's lock is kept, changed, and gone once turned off", async () => {
+  const set = (more: object, who = "ada", name = NAME) => go(who, "PUT", "/account/password", { name, ...more });
+  await go("ada", "POST", "/account", { name: NAME, recovery: "UkVD" });
+  expect((await set({ on: true, password: "UEFT" })).status).toBe(200);
+  expect(await go("ada", "GET", "/account")).toEqual({ status: 200, name: NAME, recovery: "UkVD", password: "UEFT", passwordOn: true });
+  expect((await set({ on: true, password: "TkVX" })).status).toBe(200);
+  expect((await go("ada", "GET", "/account")).password).toBe("TkVX");
+  expect((await set({ on: false, password: "TkVX" })).status).toBe(200);
+  expect(await go("ada", "GET", "/account")).toMatchObject({ password: null, passwordOn: false });
+  expect((await set({ on: true })).status).toBe(200);
+  expect(await go("ada", "GET", "/account")).toMatchObject({ password: null, passwordOn: true });
+  expect((await set({ on: true, password: "TkVX" }, "ada", "b".repeat(32))).code).toBe("started_over");
+  expect((await set({ on: true }, "bob")).status).toBe(404);
+  for (const bad of [{}, { on: 1 }, { on: true, password: "not base64!" }, { on: true, password: "A".repeat(504) }]) expect((await set(bad)).status).toBe(400);
+});
+
 test("setting up happens once, and starting over makes old computers stop", async () => {
   expect((await setUp()).status).toBe(201);
   expect(await setUp("ada", "b".repeat(32))).toEqual({ status: 409, code: "already_set_up" });
-  expect(await go("ada", "GET", "/account")).toEqual({ status: 200, name: NAME, recovery: "UkVD" });
+  expect(await go("ada", "GET", "/account")).toEqual({ status: 200, name: NAME, recovery: "UkVD", password: null, passwordOn: true });
   expect((await go("ada", "PUT", "/account/recovery", { name: NAME, recovery: "TkVX" })).status).toBe(200);
   expect((await go("ada", "GET", "/account")).recovery).toBe("TkVX");
   await send([item(1, 0)]);

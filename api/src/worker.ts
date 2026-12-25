@@ -48,10 +48,10 @@ async function body(request: Request): Promise<Record<string, unknown>> {
   throw wrong();
 }
 
-type Account = { name: string; recovery: string; place: number };
+type Account = { name: string; recovery: string; password: string | null; password_on: number; place: number };
 
 async function account(env: Env, user: string, name?: string): Promise<Account> {
-  const found = await env.DB.prepare(`SELECT name, recovery, place FROM accounts WHERE user_id = ?`).bind(user).first<Account>();
+  const found = await env.DB.prepare(`SELECT name, recovery, password, password_on, place FROM accounts WHERE user_id = ?`).bind(user).first<Account>();
   if (!found) throw new Problem(404, "not_set_up");
   // Someone started over on another computer. This one must not mix its codes in.
   if (name !== undefined && found.name !== name) throw new Problem(409, "started_over");
@@ -73,6 +73,16 @@ async function changeRecovery(env: Env, user: string, request: Request) {
   const given = await body(request);
   await account(env, user, id(given.name));
   await env.DB.prepare(`UPDATE accounts SET recovery = ? WHERE user_id = ? AND name = ?`).bind(sealed(given.recovery, 500), user, given.name).run();
+  return json({});
+}
+
+/** Turns opening with the Envi password on or off. Turned on without a lock, it waits for a device to send one. */
+async function changePassword(env: Env, user: string, request: Request) {
+  const given = await body(request);
+  await account(env, user, id(given.name));
+  if (typeof given.on !== "boolean") throw wrong();
+  const lock = given.on && given.password !== undefined ? sealed(given.password, 500) : null;
+  await env.DB.prepare(`UPDATE accounts SET password = ?, password_on = ? WHERE user_id = ? AND name = ?`).bind(lock, given.on ? 1 : 0, user, given.name).run();
   return json({});
 }
 
@@ -185,11 +195,12 @@ async function route(env: Env, request: Request): Promise<Response> {
 
   switch (at) {
     case "GET /account": {
-      const { name, recovery } = await account(env, user);
-      return json({ name, recovery });
+      const { name, recovery, password, password_on } = await account(env, user);
+      return json({ name, recovery, password, passwordOn: !!password_on });
     }
     case "POST /account": return start(env, user, request);
     case "PUT /account/recovery": return changeRecovery(env, user, request);
+    case "PUT /account/password": return changePassword(env, user, request);
     case "DELETE /account": return erase(env, user);
     case "GET /items": return changesSince(env, user, url);
     case "POST /items": return save(env, user, request);

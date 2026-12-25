@@ -12,7 +12,10 @@ export type About = {
   ready: boolean;
   syncedAt: number | null;
 };
-type Everything = { keys: Keys; vault: Copy; about: About };
+/** Locked with a key that this browser holds and never shows. */
+export type Held = Locked & { with: CryptoKey };
+/** `signInKey` is here while someone is on the sign-in page, and `passwordKeys` until sync has used them. */
+type Everything = { keys: Keys; vault: Copy; about: About; signInKey: Held; passwordKeys: Held };
 
 const STORE = "kept";
 let opened: Promise<IDBDatabase> | undefined;
@@ -48,10 +51,10 @@ export async function get<K extends keyof Everything>(name: K): Promise<Everythi
   });
 }
 
-/** Saves all of it or none of it. */
-export async function put(values: Partial<Everything>) {
+/** Saves all of it or none of it. `null` removes something. */
+export async function put(values: { [K in keyof Everything]?: Everything[K] | null }) {
   const work = (await open()).transaction(STORE, "readwrite", { durability: "strict" });
-  for (const [name, value] of Object.entries(values)) work.objectStore(STORE).put(value, name);
+  for (const [name, value] of Object.entries(values)) value === null ? work.objectStore(STORE).delete(name) : work.objectStore(STORE).put(value, name);
   await finished(work);
 }
 
@@ -75,6 +78,11 @@ export async function passkeyKey(secret: Uint8Array<ArrayBuffer>, salt: Uint8Arr
 export async function lockUp(key: CryptoKey, bytes: Uint8Array<ArrayBuffer>): Promise<Locked> {
   const iv = random(12);
   return { iv, sealed: await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, bytes) };
+}
+
+export async function hold(bytes: Uint8Array<ArrayBuffer>): Promise<Held> {
+  const key = await browserKey();
+  return { with: key, ...(await lockUp(key, bytes)) };
 }
 
 /** Null when it is the wrong key. */

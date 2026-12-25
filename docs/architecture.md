@@ -2,7 +2,7 @@
 
 This explains the design from the ground up. No background in security is needed.
 
-Status: we are building the first version. Section 9 says which parts exist. Section 8 is planned, not built.
+Section 9 says which parts exist. Section 8 is planned, not built.
 
 ## 1. What a sign-in code really is
 
@@ -168,8 +168,42 @@ can't quietly lock people out of old backups.
 The API is a post office for locked boxes. It knows you have twelve items and when they changed. It does not know
 which sites they are for. Boxes are padded, so even their size gives little away.
 
-Everything that is synced is locked with one random **sync key**. The first computer makes it. The question is how a
-second computer gets it, if the server must never have it.
+Everything that is synced is locked with one random **sync key**. The first device makes it. The question is how a
+second device gets it, if the server must never have it. There are three ways.
+
+### With your Envi password
+
+You sign in on the new device, and your codes are there.
+
+```mermaid
+sequenceDiagram
+  participant N as New device
+  participant P as Sign-in page
+  participant A as Envi Auth
+  participant S as API
+  N->>P: Open, with a public key made for this one sign-in
+  P->>P: Make Authenticator's key from your password
+  P->>A: That key, locked for the new device
+  A->>N: The locked key
+  N->>N: Open it
+  S->>N: The sync key, locked with Authenticator's key
+  N->>N: Open it
+```
+
+The password never leaves the sign-in page. Authenticator's key is made from it, and so are the key that signs you in and
+the one that opens Envi Secrets, but none of them gives away another. Our servers only ever hold locked boxes. To open one
+they would need your password, and each guess costs 64 MB of memory and three rounds of Argon2id.
+
+- **Being signed in isn't enough.** The page asks for the password every time. GitHub sign-in opens nothing.
+- **After a password change,** the page locks the old key with the new one, so nothing breaks.
+- **After a password reset,** nobody knows the old password. You need a device that syncs or the recovery key, once.
+- **You get an email** each time your password opens codes on a device.
+- **You can turn it off.** Then someone who has your password and your mailbox still can't read your codes.
+
+A dishonest server could say that you left this on. The next device that signs in with your password would then store the
+box again, and that box is still locked with your password.
+
+### With a code from another device
 
 ```mermaid
 sequenceDiagram
@@ -190,11 +224,15 @@ sequenceDiagram
 neither open the box nor put a box of its own in its place. The code has 60 random bits, and each guess costs 64 MB of
 memory and three rounds of Argon2id.
 
-**If you lose every computer,** a recovery key opens the sync key. It works the same way with 120 random bits, because
+### With the recovery key
+
+If you lose every device, a recovery key opens the sync key. It works the same way with 120 random bits, because
 its box stays on the server for years. It is shown once, and we never have it. Lose that too and the synced codes are
 gone. That is the price of us not being able to read them.
 
-**When two computers change things at once.** Every item has a version. The server takes a change only if it replaces
+### Keeping devices the same
+
+**When two devices change things at once.** Every item has a version. The server takes a change only if it replaces
 the version its sender last saw. Otherwise the sender reads the news first, and the later change wins. Removed codes
 wait in the trash for 30 days on every computer, and after that only an empty box is left on the server.
 
@@ -202,13 +240,14 @@ wait in the trash for 30 days on every computer, and after that only an empty bo
 each box names its item and version inside the lock. If it goes back in time, computers send their newer items again.
 
 `crates/core/src/sync.rs` does the locking, `vault.rs` the merging, `app/src-tauri/src/sync.rs` the talking, and `api`
-is the server. The server has no secrets of its own: it checks sign-ins with Envi Auth's public keys.
+is the server. `unlock.rs` opens what the sign-in page sends. The server has no secrets of its own: it checks sign-ins with Envi Auth's public keys.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /account` | Which set of codes this is, and the box the recovery key opens |
+| `GET /account` | Which set of codes this is, the boxes the recovery key and the password open, and whether the password may open one |
 | `POST /account` | Turns sync on, once |
 | `PUT /account/recovery` | Replaces the recovery box |
+| `PUT /account/password` | Turns opening with the password on or off, and stores its box. Off deletes the box |
 | `DELETE /account` | Deletes everything this person has there |
 | `GET /items?name=&since=` | What changed since a place, in pages |
 | `POST /items` | Up to 50 changes. Says which were refused |
@@ -223,15 +262,20 @@ All but the last need an access token for Authenticator from Envi Auth. Each per
 | | Answers | Done by |
 |---|---|---|
 | Sign in | Who are you? Which locked boxes are yours? | Envi Auth |
-| Unlock | May this computer read them? | A key on your computer |
+| Unlock | May this device read them? | A key on your device, or one made from your password |
 
-Even if someone took over your Envi account, they would get locked boxes and no key.
+Someone who takes over your signed-in session gets locked boxes and no key. Someone who knows your password and can read
+your email can open them, unless you turned that off.
 
 The app is a public program, so it cannot hide a password of its own. It signs in with a method called PKCE: it makes
 a random secret for each attempt, sends only its fingerprint first, and shows the secret at the end. A stolen sign-in
 code is useless without it.
 
-The browser hands the result to a small listener that the app opens on your own computer for that one attempt.
+The browser hands the result to a small listener that the app opens on your own computer for that one attempt. On a phone
+it comes back through an address that starts with `envi-authenticator://`.
+
+A program with no hidden password can be imitated. One already on your device could open the sign-in page under our name.
+It gets nothing unless you type your password there, so only sign in when you started it yourself.
 
 Signing in is optional and is only for sync.
 
@@ -280,13 +324,16 @@ nothing from anyone else. If that risk matters to you, use the desktop app.
 
 ### The phone app
 
-`mobile` is a separate app for Android and iPhone, not released yet. It can't run the Rust core inside Expo Go, so
+`mobile` is a separate app for Android and iPhone. It can't run the Rust core inside Expo Go, so
 `mobile/src/core` follows the same rules in TypeScript, with the `noble` libraries for hashing and locking, whose first releases were audited. Its
 tests use the published examples and the same sample files as the Rust core.
 
 **Where codes are kept.** All of them are in one file, sealed with XChaCha20-Poly1305 under a random key. That key is in
 the phone's own key store, only readable while the phone is unlocked, and never part of the phone's backups. So a
 restored backup of the phone doesn't open the codes. Our own backup file does.
+
+**Sync** works as on a computer and is optional. `src/core/sync.ts` and `src/core/envi.ts` follow the Rust ones, and read
+samples that the Rust core and the sign-in page made. The page opens in the phone's own browser.
 
 **The lock** asks for a face, fingerprint or PIN when the app starts and after a minute away. It keeps out someone
 holding your unlocked phone. It isn't part of the encryption, so it doesn't stop someone who has broken into the phone.
@@ -314,11 +361,11 @@ someone out fully, set up two-step sign-in on that site again.
 | `crates/core` | Codes, links, site matching, the vault | Built and tested |
 | `crates/bridge` | The program the browser starts, and its channel to the app | Built and tested |
 | `extension` | Browser extension | Built and tested |
-| `app` | Tauri app: window, tray, lock and sign-in | Built and tested, not released |
+| `app` | Tauri app: window, tray, lock and sign-in | Released for Mac, Windows and Linux |
 | `api` | Cloudflare Worker and database for sync | Running at `api.authenticator.envisecrets.com` |
 | `crates/web` | The core for browsers | Built and tested |
 | `web` | The web app and its small server. The screens come from `app/src` | Built and tested |
-| `mobile` | The phone app | Built, not released |
+| `mobile` | The phone app | Built. Released for Android |
 
 ## 10. Rules for anyone changing this
 

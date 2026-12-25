@@ -1,7 +1,10 @@
-//! Signing in to Envi, for sync. Optional: codes work without it, and it never unlocks them.
+//! Signing in to Envi, for sync. Optional: codes work without it.
 //!
 //! The person signs in on Envi's own page in their browser. The page sends them back to a small server that this
 //! app runs on their computer for a few minutes, with a code that only this app can swap for a sign-in (PKCE).
+//!
+//! When the person typed their password, a key made from it comes along, locked for this app alone. It opens the codes
+//! that are synced (`core/src/unlock.rs`). Being signed in is not enough for that.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -9,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use authenticator_core::{PasswordKeys, SignInKey};
 use data_encoding::BASE64URL_NOPAD;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -34,6 +38,8 @@ pub struct SignIn {
     refreshing: Mutex<()>,
     /// Proves who this is to the sync server for ten minutes. Never written down.
     access: Mutex<Option<(Zeroizing<String>, u64)>>,
+    /// What the last sign-in's password opens. Kept until sync has used it, and never written down.
+    password: Mutex<Option<PasswordKeys>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -56,6 +62,9 @@ struct Tokens {
     access_token: Zeroizing<String>,
     #[serde(default)]
     expires_in: u64,
+    sealed_key: Option<String>,
+    #[serde(default)]
+    key_links: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +86,7 @@ impl SignIn {
             attempt: AtomicU64::new(0),
             refreshing: Mutex::new(()),
             access: Mutex::default(),
+            password: Mutex::default(),
         }
     }
 
@@ -93,6 +103,7 @@ impl SignIn {
 
         let back = format!("http://127.0.0.1:{port}/callback");
         let (state, nonce, verifier) = (random(), random(), Zeroizing::new(random()));
+        let unlock = SignInKey::random();
         let challenge = BASE64URL_NOPAD.encode(&Sha256::digest(verifier.as_bytes()));
         let mut page = Url::parse(&format!("{}/authorize", self.pages)).map_err(|_| FAILED)?;
         page.query_pairs_mut().extend_pairs([
@@ -103,6 +114,7 @@ impl SignIn {
             ("nonce", &nonce),
             ("code_challenge", &challenge),
             ("code_challenge_method", "S256"),
+            ("unlock_key", &unlock.public()),
         ]);
         open(page.as_str())?;
 
@@ -125,9 +137,9 @@ impl SignIn {
             }
         };
 
-        let result = self.finish(code, &back, &verifier, &nonce);
+        let result = self.finish(code, &back, &verifier, &nonce, &unlock);
         reply(browser, result.is_ok());
-        let saved = result?;
+        let (saved, password) = result?;
         // Cancelled while Envi was answering.
         if self.attempt.load(Ordering::SeqCst) != attempt {
             let _ = self.revoke(&saved.refresh_token);
@@ -136,11 +148,20 @@ impl SignIn {
         let _one = self.refreshing.lock().expect("a refresh never panics");
         *self.access.lock().expect("access") = None;
         self.save(&saved)?;
+        *self.password.lock().expect("password") = password;
         Ok(Some(saved.person))
     }
 
     pub fn cancel(&self) {
         self.attempt.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn password(&self) -> Option<PasswordKeys> {
+        self.password.lock().expect("password").clone()
+    }
+
+    pub fn forget_password(&self) {
+        *self.password.lock().expect("password") = None;
     }
 
     /// Keeps a sign-in alive, and forgets one that was ended somewhere else. Being offline changes nothing.
@@ -188,10 +209,18 @@ impl SignIn {
             let _ = self.revoke(&saved.refresh_token);
         }
         *self.access.lock().expect("access") = None;
+        self.forget_password();
         self.keys.delete(SAVED)
     }
 
-    fn finish(&self, code: Option<String>, back: &str, verifier: &str, nonce: &str) -> Result<Saved, String> {
+    fn finish(
+        &self,
+        code: Option<String>,
+        back: &str,
+        verifier: &str,
+        nonce: &str,
+        unlock: &SignInKey,
+    ) -> Result<(Saved, Option<PasswordKeys>), String> {
         let code = code.ok_or(FAILED)?;
         let form = [
             ("grant_type", "authorization_code"),
@@ -210,7 +239,8 @@ impl SignIn {
             return Err(FAILED.into());
         }
         let person = Person { email: claims.email, username: claims.username };
-        Ok(Saved { person, refresh_token: tokens.refresh_token })
+        let password = tokens.sealed_key.and_then(|key| unlock.open(&key, &tokens.key_links, &person.email));
+        Ok((Saved { person, refresh_token: tokens.refresh_token }, password))
     }
 
     fn tokens(&self, form: &[(&str, &str)]) -> Result<Tokens, Refusal> {

@@ -20,7 +20,7 @@ use crate::browsers::Browser;
 use crate::safe::now;
 use crate::scan;
 use crate::sign_in::Person;
-use crate::sync::{self, Begin};
+use crate::sync::{self, Begin, ByPassword};
 
 type Shared<'a> = State<'a, Arc<App>>;
 
@@ -59,6 +59,8 @@ pub fn all() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         sync_let_in,
         sync_recovery_key,
         sync_start_over,
+        sync_password,
+        sync_set_password,
         copy_text,
         hide
     ]
@@ -289,6 +291,7 @@ fn sign_in(window: AppHandle, app: Shared) -> Result<Option<Person>, String> {
     };
     let person = app.sign_in.start(open)?;
     if person.is_some() {
+        app.sync.wake();
         show(&window);
     }
     Ok(person)
@@ -344,6 +347,19 @@ fn sync_recovery_key(app: Shared) -> Result<String, String> {
 #[tauri::command(async)]
 fn sync_start_over(app: Shared) -> Result<(), String> {
     app.sync.start_over(&app)
+}
+
+#[tauri::command(async)]
+fn sync_password(app: Shared) -> Result<ByPassword, String> {
+    app.sync.by_password(&app)
+}
+
+#[tauri::command(async)]
+fn sync_set_password(app: Shared, on: bool) -> Result<(), String> {
+    if on && app.locks() {
+        confirm_person("let your Envi password open your codes")?;
+    }
+    app.sync.set_by_password(&app, on)
 }
 
 #[tauri::command(async)]

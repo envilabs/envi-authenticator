@@ -2,13 +2,16 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Problem } from "./core/account";
+import type { Envi } from "./core/envi";
 import type { Read, Shown, Vault } from "./core/vault";
 
 export type Toast = { text: string; action?: { name: string; run: () => void } };
 export type Shared = {
   vault: Vault;
+  envi: Envi;
+  synced: ReturnType<Envi["shown"]>;
   codes: Shown[];
-  /** Reads the codes again after a change. */
+  /** Reads the codes again after a change, and sends it to the other devices. */
   refresh: () => void;
   chosen: string | null;
   choose: (id: string | null) => void;
@@ -30,6 +33,7 @@ export type Screens = {
   Edit: { id: string };
   Settings: undefined;
   Backup: undefined;
+  Sync: undefined;
 };
 export type Screen<Name extends keyof Screens> = NativeStackScreenProps<Screens, Name>;
 

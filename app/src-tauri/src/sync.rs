@@ -57,7 +57,20 @@ pub enum Begin {
     #[serde(rename_all = "camelCase")]
     First { recovery_key: String },
     /// Another computer has to let this one in, by typing this code.
-    Join { code: String },
+    /// `password` is true when signing in again with the Envi password would open them too.
+    Join { code: String, password: bool },
+    /// The Envi password opened the codes, and sync is on.
+    Done,
+}
+
+/// Whether signing in with the Envi password opens the codes on a new device.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ByPassword {
+    On,
+    /// It is on, but no synced device has been signed in with the password yet.
+    Waiting,
+    Off,
 }
 
 #[derive(Debug)]
@@ -139,12 +152,21 @@ impl Sync {
     /// The first step of turning sync on.
     pub fn begin(&self, app: &App) -> Result<Begin, String> {
         match self.call(app, "GET", "/account", None) {
-            Ok(_) => {
+            Ok(account) => {
+                let copy = account["password"].as_str();
+                let keys = app.sign_in.password();
+                let name = account["name"].as_str().unwrap_or_default();
+                if let (Some(copy), Some(keys)) = (copy, &keys)
+                    && let Some(key) = SyncKey::from_password(name, copy, keys)
+                {
+                    self.turn_on(&key)?;
+                    return Ok(Begin::Done);
+                }
                 let join = Join::new();
                 self.call(app, "POST", "/joins", Some(json!({ "id": join.request, "proof": join.check })))?;
                 let code = join.code.to_string();
                 self.state().join = Some(join);
-                Ok(Begin::Join { code })
+                Ok(Begin::Join { code, password: copy.is_some() && keys.is_none() })
             }
             Err(Fail::Refused(code)) if code == "not_set_up" => {
                 let key = SyncKey::random();
@@ -208,6 +230,33 @@ impl Sync {
         Ok(code.to_string())
     }
 
+    pub fn by_password(&self, app: &App) -> Result<ByPassword, String> {
+        let account = self.call(app, "GET", "/account", None)?;
+        Ok(match (account["passwordOn"].as_bool(), account["password"].is_string()) {
+            (Some(true), true) => ByPassword::On,
+            (Some(true), false) => ByPassword::Waiting,
+            _ => ByPassword::Off,
+        })
+    }
+
+    pub fn set_by_password(&self, app: &App, on: bool) -> Result<(), String> {
+        let key = self.key()?.ok_or(ENDED)?;
+        self.call(app, "PUT", "/account/password", Some(json!({ "name": key.name(), "on": on })))?;
+        Ok(self.lock_with_password(app, &key)?)
+    }
+
+    /// After a sign-in with the password: new devices can use that password from now on, unless the person said no.
+    fn lock_with_password(&self, app: &App, key: &SyncKey) -> Result<(), Fail> {
+        let Some(keys) = app.sign_in.password() else { return Ok(()) };
+        let account = self.call(app, "GET", "/account", None)?;
+        if account["passwordOn"] == true && key.needs_password_copy(&keys, account["password"].as_str()) {
+            let body = json!({ "name": key.name(), "on": true, "password": key.password_copy(&keys) });
+            self.call(app, "PUT", "/account/password", Some(body))?;
+        }
+        app.sign_in.forget_password();
+        Ok(())
+    }
+
     /// Deletes what the server has, for someone who can't open it any more.
     pub fn start_over(&self, app: &App) -> Result<(), String> {
         self.call(app, "DELETE", "/account", None)?;
@@ -238,7 +287,10 @@ impl Sync {
         let _turn = self.turn.lock().expect("turn");
         let mut changed = false;
         let result = match self.key() {
-            Ok(Some(key)) if app.safe.is_open() => self.settle(app, &key, &mut changed),
+            Ok(Some(key)) if app.safe.is_open() => self.settle(app, &key, &mut changed).and_then(|unreadable| {
+                self.lock_with_password(app, &key)?;
+                Ok(unreadable)
+            }),
             Ok(_) => return false,
             Err(e) => Err(e.into()),
         };
@@ -416,6 +468,46 @@ mod tests {
         .unwrap();
     }
 
+    /// Started by a test in web/test/web.spec.js too, after a browser with the same password turned sync on.
+    #[test]
+    #[ignore = "started by the web app's tests"]
+    fn the_password_opens_the_codes() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start(folder.path());
+        add(&app, "desktop");
+        let sign_in = |password: &str| {
+            let person = std::env::var("ENVI_TEST_PERSON").unwrap();
+            let cookies = format!("person={person}{password}");
+            let signed_in = app.sign_in.start(|page| {
+                let page = page.to_string();
+                std::thread::spawn(move || ureq::get(page).header("Cookie", cookies).call().unwrap());
+                Ok(())
+            });
+            assert!(signed_in.unwrap().is_some());
+        };
+        // Being signed in is not enough.
+        sign_in("");
+        assert!(matches!(app.sync.begin(&app).unwrap(), Begin::Join { password: true, .. }));
+        sign_in("; password=wrong");
+        assert!(matches!(app.sync.begin(&app).unwrap(), Begin::Join { password: false, .. }));
+        sign_in("; password=secret");
+        assert!(matches!(app.sync.begin(&app).unwrap(), Begin::Done));
+        sync(&app);
+        assert!(app.sign_in.password().is_none(), "used, so forgotten");
+        assert_eq!(names(&app), ["desktop", "web"]);
+
+        app.sync.set_by_password(&app, false).unwrap();
+        assert_eq!(app.sync.by_password(&app).unwrap(), ByPassword::Off);
+        sign_in("; password=secret");
+        sync(&app);
+        assert_eq!(app.sync.by_password(&app).unwrap(), ByPassword::Off, "signing in doesn't turn it on");
+        app.sync.set_by_password(&app, true).unwrap();
+        assert_eq!(app.sync.by_password(&app).unwrap(), ByPassword::Waiting);
+        sign_in("; password=secret");
+        sync(&app);
+        assert_eq!(app.sync.by_password(&app).unwrap(), ByPassword::On);
+    }
+
     /// Needs the sync server: `cd api && bun run test:app` starts one and runs this.
     #[test]
     #[ignore = "needs the sync server"]
@@ -428,7 +520,7 @@ mod tests {
         one.sync.first(&one).unwrap();
         sync(&one);
 
-        let Begin::Join { code } = two.sync.begin(&two).unwrap() else { panic!("should have to join") };
+        let Begin::Join { code, .. } = two.sync.begin(&two).unwrap() else { panic!("should have to join") };
         assert!(!two.sync.joined(&two).unwrap());
         assert!(one.sync.let_in(&one, "0000-0000-0000").is_err());
         one.sync.let_in(&one, &code.to_lowercase()).unwrap();

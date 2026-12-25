@@ -20,7 +20,9 @@ export type Codes = { state: "open"; accounts: Account[]; backup: boolean } | { 
 /** What was read. `locked` is the app that made a file which needs its password first. */
 export type Read = { accounts: Account[]; notes: string[]; locked: string | null };
 export type Synced = { on: boolean; syncedAt: number | null; problem: string | null };
-export type Begin = { state: "first"; recoveryKey: string } | { state: "join"; code: string };
+export type Begin = { state: "first"; recoveryKey: string } | { state: "join"; code: string; /** Signing in again with the Envi password would work too. */ password: boolean } | { state: "done" };
+/** Whether the Envi password opens the codes on a new device. "waiting" is on, but no synced device knows the password yet. */
+export type ByPassword = "on" | "waiting" | "off";
 export type Place = { file: string; savedAt: number };
 export type Details = { issuer: string; name: string; site: string };
 export type Person = { email: string; username: string | null };
@@ -83,6 +85,8 @@ export const api = {
   syncLetIn: (code: string) => invoke<void>("sync_let_in", { code }),
   syncRecoveryKey: () => invoke<string>("sync_recovery_key"),
   syncStartOver: () => invoke<void>("sync_start_over"),
+  syncPassword: () => invoke<ByPassword>("sync_password"),
+  syncSetPassword: (on: boolean) => invoke<void>("sync_set_password", { on }),
   copyText: (text: string) => invoke<void>("copy_text", { text }),
   /** Web only: how many changes would be lost by signing out. */
   unsent: () => invoke<number>("unsent"),

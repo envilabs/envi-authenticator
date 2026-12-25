@@ -11,6 +11,7 @@ mod known;
 mod qr;
 mod site;
 mod sync;
+mod unlock;
 mod vault;
 
 pub use account::{Account, LinkError};
@@ -22,4 +23,5 @@ pub use known::usual_site;
 pub use qr::read_qr;
 pub use site::Site;
 pub use sync::{Join, SyncKey};
+pub use unlock::{PasswordKeys, SignInKey};
 pub use vault::{Change, Id, Incoming, Item, Received, Vault, VaultError, VaultKey, now};

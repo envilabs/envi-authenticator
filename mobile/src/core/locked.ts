@@ -11,7 +11,8 @@ export type Stretch = (password: string, salt: Uint8Array, memory: number, round
 
 const KIND = "Envi Authenticator backup";
 export const SHORTEST = 10;
-const COST = { memory: 64 * 1024, rounds: 3 };
+/** For everything made here, on every device. */
+export const COST = { memory: 64 * 1024, rounds: 3 };
 /** Most a phone is asked for. Our own files need a quarter of this. */
 const HIGHEST = { memory: 256 * 1024, rounds: 10 };
 

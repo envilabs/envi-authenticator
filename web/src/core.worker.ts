@@ -1,8 +1,8 @@
 // The app's inside, in a worker of its own: the Rust core, what this browser keeps, and sync. The page asks for things
 // by name, as the desktop window does, and gets codes back, never setup keys.
-import init, { Safe } from "./core/authenticator_web.js";
+import init, { password_keys, Safe, sign_in_key, sign_in_public } from "./core/authenticator_web.js";
 import wasm from "./core/authenticator_web_bg.wasm?url";
-import { type About, browserKey, forget, get, type Keys, lockUp, passkeyKey, put, unlock } from "./kept";
+import { type About, browserKey, forget, get, hold, type Keys, lockUp, passkeyKey, put, unlock } from "./kept";
 
 export type Here = { person: About["person"] | null; ready: boolean; signedOut: boolean };
 type Args = Record<string, any>;
@@ -146,7 +146,9 @@ async function session(): Promise<string | null> {
       return null;
     }
     if (!reply?.ok) throw OFFLINE;
-    const { token, seconds, person } = await reply.json();
+    const { token, seconds, person, unlock: box } = await reply.json();
+    // Read first, because a new person starts with nothing kept.
+    const held = box && (await get("signInKey"));
     const about = await get("about");
     if (about && about.person.id !== person.id) {
       if (about.ready) {
@@ -161,6 +163,11 @@ async function session(): Promise<string | null> {
     if (!about || about.person.id !== person.id || about.person.email !== person.email || about.person.username !== person.username) {
       const same = about?.person.id === person.id ? about : undefined;
       await put({ about: { ready: same?.ready ?? false, syncedAt: same?.syncedAt ?? null, person } });
+    }
+    if (box) {
+      const key = held && (await unlock(held.with, held));
+      const keys = key && password_keys(key, box.key, box.links, person.email);
+      await put({ signInKey: null, passwordKeys: keys ? await hold(own(keys)) : null });
     }
     signedOut = false;
     access = { token, until: Date.now() + seconds * 1000 };
@@ -205,6 +212,7 @@ async function once() {
   if (!(await alone(async () => (await current())?.syncs()).catch(() => false))) return;
   try {
     const unreadable = await settle();
+    await lockWithPassword();
     problem = unreadable ? `${unreadable} synced codes couldn't be read. They may come from a newer version of the app.` : null;
     const about = await get("about");
     if (about) await put({ about: { ...about, syncedAt: Math.floor(Date.now() / 1000) } });
@@ -245,13 +253,30 @@ async function settle() {
   throw new Refused("problem");
 }
 
+const passwordKeys = async () => {
+  const held = await get("passwordKeys");
+  return held && ((await unlock(held.with, held)) ?? undefined);
+};
+
+/** After a sign-in with the password: new devices can use that password from now on, unless the person said no. */
+async function lockWithPassword() {
+  const keys = await passwordKeys();
+  if (!keys) return;
+  const account = await call("GET", "/account");
+  if (account.passwordOn) {
+    const [name, password] = await look((s) => [s.sync_name(), s.sync_password_copy(keys, account.password ?? undefined)]);
+    if (password) await call("PUT", "/account/password", { name, on: true, password });
+  }
+  await put({ passwordKeys: null });
+}
+
 let joining = "";
 
 /** The sync key is new here: keep it, and get the codes. */
 async function turnedOn() {
   await alone(() => keepKeys());
   const about = (await get("about"))!;
-  await put({ about: { ...about, ready: true } });
+  await put({ about: { ...about, ready: true }, signInKey: null });
   problem = null;
   tell("synced");
   // The first list should be there when the screen opens. Without a connection it comes later.
@@ -353,6 +378,12 @@ const commands: Record<string, (args: Args) => unknown> = {
     };
   },
 
+  /** For the sign-in page, which locks what it makes from the password so that only this browser can open it. */
+  sign_in_key: async () => {
+    const key = own(sign_in_key());
+    await put({ signInKey: await hold(key) });
+    return sign_in_public(key);
+  },
   /** Changes the server hasn't got. They are lost when the person signs out here. */
   unsent: async () => {
     await sync();
@@ -369,18 +400,24 @@ const commands: Record<string, (args: Args) => unknown> = {
   },
 
   sync_begin: async () => {
+    let account;
     try {
-      await call("GET", "/account");
+      account = await call("GET", "/account");
     } catch (e) {
       if (!(e instanceof Refused && e.code === "not_set_up")) throw e;
       const made = await look((s) => JSON.parse(s.sync_first()));
       first = made;
       return { state: "first", recoveryKey: made.recoveryKey };
     }
+    const keys = await passwordKeys();
+    if (account.password && keys && (await look((s) => s.sync_by_password(account.name, account.password, keys)))) {
+      await turnedOn();
+      return { state: "done" };
+    }
     const join = await look((s) => JSON.parse(s.sync_join()));
     await call("POST", "/joins", { id: join.id, proof: join.proof });
     joining = join.id;
-    return { state: "join", code: join.code };
+    return { state: "join", code: join.code, password: !!account.password && !keys };
   },
   sync_first: async () => {
     if (!first) throw "This took too long. Go back and try again.";
@@ -416,6 +453,15 @@ const commands: Record<string, (args: Args) => unknown> = {
     const [name, made] = await look((s) => [s.sync_name(), JSON.parse(s.sync_recovery())]);
     await call("PUT", "/account/recovery", { name, recovery: made.recovery });
     return made.recoveryKey;
+  },
+  sync_password: async () => {
+    const { password, passwordOn } = await call("GET", "/account");
+    return !passwordOn ? "off" : password ? "on" : "waiting";
+  },
+  sync_set_password: async ({ on, secret }) => {
+    if (on) await confirm(secret);
+    await call("PUT", "/account/password", { name: await look((s) => s.sync_name()), on });
+    await lockWithPassword();
   },
   sync_start_over: () => call("DELETE", "/account").then(() => undefined),
 };

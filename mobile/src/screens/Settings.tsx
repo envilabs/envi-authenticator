@@ -1,4 +1,4 @@
-// Settings: the lock, the backup and removed codes.
+// Settings: sync, the lock, the backup and removed codes.
 import Constants from "expo-constants";
 import { useState } from "react";
 import { View } from "react-native";
@@ -8,7 +8,7 @@ import { type Screen, useShared, useWork } from "../state";
 import { when } from "./Backup";
 
 export function Settings({ navigation }: Screen<"Settings">) {
-  const { vault, codes, refresh, canLock } = useShared();
+  const { vault, synced, codes, refresh, canLock } = useShared();
   const { busy, problem, run } = useWork();
   const [, again] = useState(0);
   const { lock, backedUpAt, changedSinceBackup } = vault.settings();
@@ -26,12 +26,17 @@ export function Settings({ navigation }: Screen<"Settings">) {
     <Page title="Settings" onBack={navigation.goBack}>
       <Problems>{problem}</Problems>
       <Section>
+        <Setting name="Sync" problem={!!synced.problem} about={synced.problem ?? (!synced.on ? "Off. Your codes are only on this phone." : synced.at ? `Last checked ${when(synced.at)}` : "On")}>
+          <Button small onPress={() => navigation.navigate("Sync")}>{synced.on ? "Manage" : "Turn on"}</Button>
+        </Setting>
+      </Section>
+      <Section>
         <Setting name="Lock" about={canLock ? "Your face, fingerprint or phone PIN. After a minute away, and when the app starts." : "Set a screen lock on your phone first."}>
           <Switch label="Lock" on={lock && canLock} disabled={!canLock || busy} onChange={setLock} />
         </Setting>
       </Section>
       <Section last={!removed.length}>
-        <Setting name="Backup" problem={stale} about={!backedUpAt ? "None yet. If you lose this phone, you lose your codes." : stale ? `Your codes changed since the last one, ${when(backedUpAt)}.` : `Last backup ${when(backedUpAt)}`}>
+        <Setting name="Backup" problem={stale} about={!backedUpAt ? (synced.on ? "None yet. Sync keeps your codes on your other devices." : "None yet. If you lose this phone, you lose your codes.") : stale ? `Your codes changed since the last one, ${when(backedUpAt)}.` : `Last backup ${when(backedUpAt)}`}>
           <Button small onPress={() => navigation.navigate("Backup")}>Open</Button>
         </Setting>
       </Section>

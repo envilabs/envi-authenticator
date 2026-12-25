@@ -5,8 +5,8 @@
 //! in `export`.
 
 use authenticator_core::{
-    Account, Change, Details, Drafts, Id, Incoming, Item, Join, Shown, SyncKey, Vault, VaultError, VaultKey, now,
-    read_qr,
+    Account, Change, Details, Drafts, Id, Incoming, Item, Join, PasswordKeys, Shown, SignInKey, SyncKey, Vault,
+    VaultError, VaultKey, now, read_qr,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -14,6 +14,25 @@ use wasm_bindgen::prelude::wasm_bindgen;
 use zeroize::Zeroizing;
 
 type Told<T> = Result<T, String>;
+
+/// Made before leaving for the sign-in page. It has to be locked before it is kept.
+#[wasm_bindgen]
+pub fn sign_in_key() -> Vec<u8> {
+    SignInKey::random().bytes().to_vec()
+}
+
+/// The half of it that the sign-in page gets.
+#[wasm_bindgen]
+pub fn sign_in_public(key: Vec<u8>) -> Option<String> {
+    Some(SignInKey::from_bytes(&Zeroizing::new(key))?.public())
+}
+
+/// The keys that the person's password made, which have to be locked too. Nothing when they aren't for this browser.
+#[wasm_bindgen]
+pub fn password_keys(key: Vec<u8>, sealed: &str, links: Vec<String>, email: &str) -> Option<Vec<u8>> {
+    let key = SignInKey::from_bytes(&Zeroizing::new(key))?;
+    Some(key.open(sealed, &links, email)?.bytes().to_vec())
+}
 
 #[wasm_bindgen]
 pub struct Safe {
@@ -190,6 +209,21 @@ impl Safe {
         let key = SyncKey::from_recovery(name, copy, &Zeroizing::new(code));
         self.sync = Some(key.ok_or("That recovery key doesn't open your codes. It has 24 letters and digits.")?);
         Ok(())
+    }
+
+    /// False when these keys don't open it.
+    pub fn sync_by_password(&mut self, name: &str, copy: &str, keys: Vec<u8>) -> bool {
+        let keys = PasswordKeys::from_bytes(&Zeroizing::new(keys));
+        let key = keys.and_then(|keys| SyncKey::from_password(name, copy, &keys));
+        self.sync = key.or(self.sync.take());
+        self.sync.as_ref().is_some_and(|key| key.name() == name)
+    }
+
+    /// A copy of the sync key for the password to open, or nothing when the server's copy is good.
+    pub fn sync_password_copy(&self, keys: Vec<u8>, copy: Option<String>) -> Told<Option<String>> {
+        let keys = PasswordKeys::from_bytes(&Zeroizing::new(keys)).ok_or("The saved key is damaged.")?;
+        let key = self.key()?;
+        Ok(key.needs_password_copy(&keys, copy.as_deref()).then(|| key.password_copy(&keys)))
     }
 
     /// The answer for a waiting device, or nothing when the code isn't for that one.

@@ -11,19 +11,25 @@ let people = 0;
 /** Someone nobody else in these tests is. */
 const someone = () => `p${process.pid}${Date.now().toString(36)}${people++}`.replace(/\d/g, (d) => "abcdefghij"[d]);
 
-/** A browser of its own, with this person signed in to Envi. */
-async function device(browser, person, options = {}) {
+/** A browser of its own, with this person signed in to Envi. Without a password they used GitHub. */
+async function device(browser, person, { password, opens, ...options } = {}) {
   const context = await browser.newContext(options);
   await context.addCookies([{ name: "person", value: person, url: "http://127.0.0.1:8793" }]);
+  if (password) await typed(context, password);
   const page = await context.newPage();
   page.problems = [];
   page.on("console", (m) => m.type() === "error" && !/40[139]|404|ERR_INTERNET|ERR_FAILED/.test(m.text()) && page.problems.push(m.text()));
   page.on("pageerror", (e) => page.problems.push(String(e)));
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with Envi" }).click();
-  await expect(page.getByRole("heading", { name: /recovery key|Add this device/ })).toBeVisible();
+  await expect(opens ? page.locator(".codes") : page.getByRole("heading", { name: /recovery key|Add this device/ })).toBeVisible();
   return page;
 }
+const typed = (context, password) => context.addCookies([{ name: "password", value: password, url: "http://127.0.0.1:8793" }]);
+const openSync = async (page) => {
+  await page.getByLabel("Settings").click();
+  await page.getByRole("button", { name: "Manage" }).click();
+};
 async function first(page) {
   const key = await page.locator(".long-code").textContent();
   await page.getByLabel("I saved my recovery key").check();
@@ -96,6 +102,50 @@ test("a second device joins with its code, and both stay the same", async ({ bro
   await three.getByLabel("Recovery key").fill(recovery);
   await three.getByRole("button", { name: "Get my codes" }).click();
   await expect(names(three)).toHaveText(["home", "work"]);
+});
+
+test("the Envi password opens the codes on a new device", async ({ browser }) => {
+  const person = someone();
+  const one = await device(browser, person, { password: "old" });
+  await first(one);
+  await add(one, link("work"));
+  await expect.poll(async () => (await kept(one)).names).toEqual(["about", "keys", "vault"]);
+  const two = await device(browser, person, { password: "old", opens: true });
+  await expect(names(two)).toHaveText(["work"]);
+  expect((await kept(two)).names).toEqual(["about", "keys", "vault"]);
+  expect((await two.context().cookies("http://localhost:8795")).map((c) => c.name)).toEqual(["__Host-sign-in"]);
+  expect(two.problems).toEqual([]);
+
+  // Changed since: the new password leads back to the old one, and then takes its place.
+  await device(browser, person, { password: "new-old", opens: true });
+  await device(browser, person, { password: "new", opens: true });
+
+  // GitHub, or a wrong key: a code from another device. The password still works from there.
+  const four = await device(browser, person, { password: "other" });
+  await expect(four.getByRole("button", { name: "Use your Envi password" })).toHaveCount(0);
+  const three = await device(browser, person);
+  await typed(three.context(), "new");
+  await three.getByRole("button", { name: "Use your Envi password" }).click();
+  await expect(names(three)).toHaveText(["work"]);
+
+  // Turned off, and on again.
+  await openSync(one);
+  const byPassword = one.getByRole("switch", { name: "Open with your Envi password" });
+  await expect(byPassword).toBeChecked();
+  await byPassword.click();
+  await expect(byPassword).not.toBeChecked();
+  const five = await device(browser, person, { password: "new" });
+  await one.getByLabel("Code on the other device").fill(await five.locator(".long-code").textContent());
+  await one.getByRole("button", { name: "Add device" }).click();
+  await expect(names(five)).toHaveText(["work"]);
+  await device(browser, person, { password: "new" }); // the one that joined did not turn it on
+  await byPassword.click();
+  await typed(one.context(), "new");
+  await one.getByRole("button", { name: "Sign in" }).click();
+  await expect(names(one)).toHaveText(["work"]);
+  await openSync(one);
+  await expect(one.getByText("On a new device, just sign in.")).toBeVisible();
+  await device(browser, person, { password: "new", opens: true });
 });
 
 test("signing out leaves nothing behind", async ({ browser }) => {
@@ -281,6 +331,21 @@ test("the desktop app lets the web app in", async ({ browser }) => {
   expect(there[0]).toBe("desktop,web");
   // The same key makes the same code on both, unless the half minute just ended.
   if (there[1] === String(Math.floor(Date.now() / 30_000))) expect(codes.map((c) => c.replace(" ", "")).join()).toBe(there[2]);
+});
+
+test("the Envi password opens the web app's codes in the desktop app", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const person = someone();
+  const page = await device(browser, person, { password: "secret" });
+  await first(page);
+  await add(page, link("web"));
+  await expect.poll(async () => (await kept(page)).names).toEqual(["about", "keys", "vault"]);
+  const desktop = spawn("cargo", ["test", "--locked", "-p", "envi-authenticator", "the_password_opens_the_codes", "--", "--ignored", "--nocapture"], {
+    cwd: resolve(import.meta.dirname, "../.."), stdio: "inherit",
+    env: { ...process.env, ENVI_TEST_PERSON: person, ENVI_AUTH_URL: "http://127.0.0.1:8793", ENVI_AUTH_API_URL: "http://127.0.0.1:8793", ENVI_AUTHENTICATOR_API_URL: "http://127.0.0.1:8794" },
+  });
+  expect(await new Promise((done) => desktop.on("exit", done))).toBe(0);
+  await expect.poll(async () => { await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); return names(page).allTextContents(); }).toEqual(["desktop", "web"]);
 });
 
 test("the steps for the home screen fit every iPhone", async ({ browser }) => {

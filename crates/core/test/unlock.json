@@ -1,0 +1,15 @@
+{
+  "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "public": "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ-xnTzf3_pe20",
+  "email": "ada@example.com",
+  "sealed": "6_kc8iuT1OOTDDFqd-3EIs8rmOKJL2MqIDKNQTctAxv0eZG8_xtuRSoyaQC9O7BtfSKcjhAPQSsXHOA-d0PSXr_c0_2R-LMwGgFIYKASCCE9V0q6IJ6-dMVJ1qc",
+  "links": [
+    "mBSVNA76DbinvIzUMiHQLTI4I3CaEPhPilIiFPpZU0ldOGsRMgGAEato21crt-Uj3iT-eVWeH6AV2iJp",
+    "Q8n8HZ18qFWjp088JnfvIqWW1OqqwBNLiiUq31qwiL6XSUhrxKoJtbGvjceX34TkgwdstjEGP96lrKCJ"
+  ],
+  "keys": [
+    "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+    "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+    "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+  ]
+}
