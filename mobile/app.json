@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Envi Authenticator",
+    "slug": "envi-authenticator",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "envi-authenticator",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#000000"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.envilabs.authenticator"
+    },
+    "android": {
+      "package": "com.envilabs.authenticator",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#000000"
+      }
+    },
+    "owner": "shellhakiis-team"
+  }
+}
