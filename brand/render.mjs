@@ -25,6 +25,13 @@ for (const size of [192, 512]) await draw("app-icon", size, `web/public/icon-${s
 await draw("app-icon-full", 512, "web/public/icon-full-512.png");
 await draw("app-icon-full", 180, "web/public/icon-180.png");
 
+// The phone app's icons. Android cuts its own shape out of the middle, so that one keeps a wide margin.
+await draw("app-icon-full", 1024, "mobile/assets/icon.png");
+await draw("logo-dark", 1024, "mobile/assets/icon-android.png", 290);
+await draw("logo-one-colour", 1024, "mobile/assets/icon-one-colour.png", 290);
+await draw("logo", 384, "mobile/assets/splash.png");
+await draw("logo-dark", 384, "mobile/assets/splash-dark.png");
+
 // The Mac installer window. It is drawn at twice the size and marked 144 dpi, which Finder shows sharp at 660 wide.
 const font = readFileSync(join(root, "app/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"));
 const installer = await browser.newPage({ viewport: { width: 660, height: 460 }, deviceScaleFactor: 2 });

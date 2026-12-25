@@ -10,3 +10,6 @@ test-results/
 .DS_Store
 app/src-tauri/gen/
 web/src/core/
+
+.expo/
+expo-env.d.ts

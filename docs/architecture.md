@@ -278,6 +278,26 @@ servers could send a page that reads codes while you use it. A desktop app only 
 We make this harder: the page may only run files from its own address, may only talk to its own address, and loads
 nothing from anyone else. If that risk matters to you, use the desktop app.
 
+### The phone app
+
+`mobile` is a separate app for Android and iPhone, not released yet. It can't run the Rust core inside Expo Go, so
+`mobile/src/core` follows the same rules in TypeScript, with the `noble` libraries for hashing and locking, whose first releases were audited. Its
+tests use the published examples and the same sample files as the Rust core.
+
+**Where codes are kept.** All of them are in one file, sealed with XChaCha20-Poly1305 under a random key. That key is in
+the phone's own key store, only readable while the phone is unlocked, and never part of the phone's backups. So a
+restored backup of the phone doesn't open the codes. Our own backup file does.
+
+**The lock** asks for a face, fingerprint or PIN when the app starts and after a minute away. It keeps out someone
+holding your unlocked phone. It isn't part of the encryption, so it doesn't stop someone who has broken into the phone.
+
+**Backups** are the same files as on a computer. Making the key from the password takes most of a minute in the engine
+phone apps get, so it runs in a hidden page, which has a faster one. The page holds only our script and its rules block
+all network use.
+
+**What is weaker than the desktop app.** Rust wipes setup keys from memory after use. JavaScript can't, so they stay in
+the app's memory until the system reuses it.
+
 ## 8. Sharing a code
 
 This isn't built yet. A teammate's app needs the setup key to make codes. Each person would have a pair of keys:
@@ -298,6 +318,7 @@ someone out fully, set up two-step sign-in on that site again.
 | `api` | Cloudflare Worker and database for sync | Running at `api.authenticator.envisecrets.com` |
 | `crates/web` | The core for browsers | Built and tested |
 | `web` | The web app and its small server. The screens come from `app/src` | Built and tested |
+| `mobile` | The phone app | Built, not released |
 
 ## 10. Rules for anyone changing this
 

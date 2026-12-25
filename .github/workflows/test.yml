@@ -62,6 +62,10 @@ jobs:
           bun install --frozen-lockfile && bun run core && bun run build &&
           bunx playwright install --with-deps --no-shell chromium && bun run test
         working-directory: web
+      - name: Phone app
+        if: runner.os == 'Linux'
+        run: bun install --frozen-lockfile && bun run typecheck && bun test && bun run build
+        working-directory: mobile
       - run: bun install --frozen-lockfile
         working-directory: extension
       - run: bunx playwright install --with-deps --no-shell chromium

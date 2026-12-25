@@ -34,6 +34,7 @@ click a code to copy it.
 | `app` | The desktop app: a [Tauri](https://tauri.app) window over the Rust core |
 | `api` | The sync server. It stores locked items it can't open |
 | `web`, `crates/web` | The same app in a browser, which can be added to a phone's home screen |
+| `mobile` | The phone app, not released yet |
 | `extension` | Finds the code field on a page and fills it |
 
 [How it works](docs/architecture.md) explains the whole design from the ground up.
