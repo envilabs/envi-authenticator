@@ -81,7 +81,8 @@ jobs:
         shell: bash
         run: |
           mkdir out
-          find target -path '*/bundle/*' \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.sig' -o -name '*.app.tar.gz' \) -exec cp {} out/ \;
+          # The build keeps its own tools beside the app. They are AppImages too, so the name has to match exactly.
+          find target -path '*/bundle/*' \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*_amd64.AppImage' -o -name '*.sig' -o -name '*.app.tar.gz' \) -exec cp {} out/ \;
           # The Mac's update file has no version in its name.
           version=$(jq -r .version app/src-tauri/tauri.conf.json)
           for file in out/*.app.tar.gz*; do [ -e "$file" ] && mv "$file" "out/Envi.Authenticator_${version}_universal.app.tar.gz${file##*.app.tar.gz}"; done
