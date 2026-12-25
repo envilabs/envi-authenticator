@@ -23,6 +23,11 @@ codes fill themselves in through a browser extension, so you don't reach for you
 The files are in [Releases](https://github.com/envilabs/envi-authenticator/releases/latest). Apple and Microsoft haven't
 checked the app, so they warn about a file that came through a browser. The commands avoid that.
 
+On Android, the phone may warn that the developer isn't verified, because the `.apk` comes from here and not
+Google Play. If you downloaded it from Releases, choose Install anyway. If Android says the app conflicts with
+one already installed, an older test build signed with a different key is on the phone: back up your codes,
+uninstall that copy, then install this one.
+
 The browser extension isn't in the extension stores yet: load the `extension` folder yourself, or click a code to copy it.
 
 ## What is here
