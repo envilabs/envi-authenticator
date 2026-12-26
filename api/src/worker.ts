@@ -24,12 +24,17 @@ const wrong = () => new Problem(400, "bad_request");
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 const ID = /^[0-9a-f]{32}$/;
-const id = (value: unknown) => (typeof value === "string" && ID.test(value) ? value : fail());
-const sealed = (value: unknown, longest = LONGEST_ITEM) =>
-  typeof value === "string" && value.length > 0 && value.length <= longest && /^[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : fail();
-const whole = (value: unknown) => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : fail());
-function fail(): never {
-  throw wrong();
+function id(value: unknown): string {
+  if (typeof value !== "string" || !ID.test(value)) throw wrong();
+  return value;
+}
+function sealed(value: unknown, longest = LONGEST_ITEM): string {
+  if (typeof value !== "string" || !value.length || value.length > longest || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) throw wrong();
+  return value;
+}
+function whole(value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw wrong();
+  return value as number;
 }
 
 async function body(request: Request): Promise<Record<string, unknown>> {
@@ -97,7 +102,9 @@ async function erase(env: Env, user: string) {
 type Item = { id: string; version: number; sealed: string; place: number };
 
 async function changesSince(env: Env, user: string, url: URL) {
-  const since = whole(Number(url.searchParams.get("since") || fail()));
+  const asked = url.searchParams.get("since");
+  if (!asked) throw wrong();
+  const since = whole(Number(asked));
   const { place } = await account(env, user, id(url.searchParams.get("name")));
   const { results } = await env.DB.prepare(`SELECT id, version, sealed, place FROM items WHERE user_id = ? AND place > ? ORDER BY place LIMIT ?`)
     .bind(user, since, PAGE + 1).all<Item>();
