@@ -24,12 +24,17 @@ const wrong = () => new Problem(400, "bad_request");
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 const ID = /^[0-9a-f]{32}$/;
-const id = (value: unknown) => (typeof value === "string" && ID.test(value) ? value : fail());
-const sealed = (value: unknown, longest = LONGEST_ITEM) =>
-  typeof value === "string" && value.length > 0 && value.length <= longest && /^[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : fail();
-const whole = (value: unknown) => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : fail());
-function fail(): never {
-  throw wrong();
+function id(value: unknown): string {
+  if (typeof value !== "string" || !ID.test(value)) throw wrong();
+  return value;
+}
+function sealed(value: unknown, longest = LONGEST_ITEM): string {
+  if (typeof value !== "string" || !value.length || value.length > longest || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) throw wrong();
+  return value;
+}
+function whole(value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw wrong();
+  return value as number;
 }
 
 async function body(request: Request): Promise<Record<string, unknown>> {
@@ -97,14 +102,16 @@ async function erase(env: Env, user: string) {
 type Item = { id: string; version: number; sealed: string; place: number };
 
 async function changesSince(env: Env, user: string, url: URL) {
-  const since = whole(Number(url.searchParams.get("since") || fail()));
+  const asked = url.searchParams.get("since");
+  if (!asked) throw wrong();
+  const since = whole(Number(asked));
   const { place } = await account(env, user, id(url.searchParams.get("name")));
   const { results } = await env.DB.prepare(`SELECT id, version, sealed, place FROM items WHERE user_id = ? AND place > ? ORDER BY place LIMIT ?`)
     .bind(user, since, PAGE + 1).all<Item>();
   const more = results.length > PAGE;
   // Items sent together share a place, so a page never stops halfway through one.
   const cut = results.at(-1)?.place;
-  const items = more ? results.filter((i) => i.place !== cut) : results;
+  const items = more ? results.filter((item) => item.place !== cut) : results;
   return json({ items: items.map(({ id, version, sealed }) => ({ id, version, sealed })), place: more ? items.at(-1)!.place : Math.max(place, cut ?? 0), more });
 }
 
@@ -113,30 +120,30 @@ async function save(env: Env, user: string, request: Request) {
   const given = await body(request);
   const name = id(given.name);
   if (!Array.isArray(given.items) || !given.items.length || given.items.length > MOST_AT_ONCE) throw wrong();
-  const items = given.items.map((i) => ({ id: id(i?.id), base: whole(i.base), version: whole(i.version), sealed: sealed(i.sealed) }));
-  if (items.some((i) => i.version <= i.base) || new Set(items.map((i) => i.id)).size !== items.length) throw wrong();
+  const items = given.items.map((item) => ({ id: id(item?.id), base: whole(item.base), version: whole(item.version), sealed: sealed(item.sealed) }));
+  if (items.some((item) => item.version <= item.base) || new Set(items.map((item) => item.id)).size !== items.length) throw wrong();
   await account(env, user, name);
 
   const [, ...saved] = await env.DB.batch([
     env.DB.prepare(`UPDATE accounts SET place = place + 1 WHERE user_id = ? AND name = ?`).bind(user, name),
-    ...items.map((i) =>
-      i.base === 0
+    ...items.map((item) =>
+      item.base === 0
         ? env.DB.prepare(
             `INSERT INTO items (user_id, id, version, sealed, place) SELECT a.user_id, ?, ?, ?, a.place FROM accounts a
              WHERE a.user_id = ? AND a.name = ? AND (SELECT count(*) FROM items WHERE user_id = a.user_id) < ${MOST_ITEMS} ON CONFLICT DO NOTHING`,
-          ).bind(i.id, i.version, i.sealed, user, name)
+          ).bind(item.id, item.version, item.sealed, user, name)
         : env.DB.prepare(
             `UPDATE items SET version = ?, sealed = ?, place = a.place FROM accounts a
              WHERE a.user_id = ? AND a.name = ? AND items.user_id = a.user_id AND items.id = ? AND items.version = ?`,
-          ).bind(i.version, i.sealed, user, name, i.id, i.base),
+          ).bind(item.version, item.sealed, user, name, item.id, item.base),
     ),
   ]);
-  const refused = items.filter((_, n) => !saved[n]!.meta.changes);
-  if (refused.some((i) => i.base === 0)) {
+  const refused = items.filter((_, index) => !saved[index]!.meta.changes);
+  if (refused.some((item) => item.base === 0)) {
     const { count } = (await env.DB.prepare(`SELECT count(*) AS count FROM items WHERE user_id = ?`).bind(user).first<{ count: number }>())!;
     if (count >= MOST_ITEMS) throw new Problem(422, "too_many_codes");
   }
-  return json({ refused: refused.map((i) => i.id) });
+  return json({ refused: refused.map((item) => item.id) });
 }
 
 // --- new computers -----------------------------------------------------------------
@@ -184,8 +191,8 @@ async function forget(env: Env, user: string, join: string) {
 
 async function route(env: Env, request: Request): Promise<Response> {
   const url = new URL(request.url);
-  const at = `${request.method} ${url.pathname}`;
-  if (at === "GET /health") {
+  const routeKey = `${request.method} ${url.pathname}`;
+  if (routeKey === "GET /health") {
     await env.DB.prepare(`SELECT 1`).first();
     return json({ ok: true });
   }
@@ -193,7 +200,7 @@ async function route(env: Env, request: Request): Promise<Response> {
   if (!user) throw new Problem(401, "sign_in");
   if (!(await env.LIMIT.limit({ key: user })).success) throw new Problem(429, "slow_down");
 
-  switch (at) {
+  switch (routeKey) {
     case "GET /account": {
       const { name, recovery, password, password_on } = await account(env, user);
       return json({ name, recovery, password, passwordOn: !!password_on });
@@ -207,10 +214,10 @@ async function route(env: Env, request: Request): Promise<Response> {
     case "GET /joins": return waiting(env, user);
     case "POST /joins": return join(env, user, request);
   }
-  const one = /^\/joins\/([0-9a-f]{32})$/.exec(url.pathname)?.[1];
-  if (one && request.method === "GET") return collect(env, user, one);
-  if (one && request.method === "PUT") return answer(env, user, one, request);
-  if (one && request.method === "DELETE") return forget(env, user, one);
+  const joinId = /^\/joins\/([0-9a-f]{32})$/.exec(url.pathname)?.[1];
+  if (joinId && request.method === "GET") return collect(env, user, joinId);
+  if (joinId && request.method === "PUT") return answer(env, user, joinId, request);
+  if (joinId && request.method === "DELETE") return forget(env, user, joinId);
   throw new Problem(404, "not_found");
 }
 

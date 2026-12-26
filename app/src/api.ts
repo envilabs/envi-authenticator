@@ -103,6 +103,6 @@ export const api = {
 };
 
 export const says = (problem: unknown) => (typeof problem === "string" ? problem : "Something went wrong. Try again.");
-export const title = (a: { issuer: string; name: string }) => a.issuer || a.name;
-export const subtitle = (a: { issuer: string; name: string }) => (a.issuer ? a.name : "");
+export const title = (account: { issuer: string; name: string }) => account.issuer || account.name;
+export const subtitle = (account: { issuer: string; name: string }) => (account.issuer ? account.name : "");
 export const isMac = navigator.userAgent.includes("Mac");

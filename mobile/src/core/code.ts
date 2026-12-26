@@ -17,9 +17,9 @@ export function fromBase32(text: string): Uint8Array | null {
   let bits = 0;
   let value = 0;
   for (const letter of clean) {
-    const n = LETTERS.indexOf(letter);
-    if (n < 0) return null;
-    value = ((value << 5) | n) & 0xfff;
+    const letterValue = LETTERS.indexOf(letter);
+    if (letterValue < 0) return null;
+    value = ((value << 5) | letterValue) & 0xfff;
     bits += 5;
     if (bits >= 8) {
       bits -= 8;
@@ -33,8 +33,8 @@ export function toBase32(bytes: Uint8Array): string {
   let out = "";
   let bits = 0;
   let value = 0;
-  for (const b of bytes) {
-    value = ((value << 8) | b) & 0xfff;
+  for (const byte of bytes) {
+    value = ((value << 8) | byte) & 0xfff;
     bits += 8;
     while (bits >= 5) {
       bits -= 5;

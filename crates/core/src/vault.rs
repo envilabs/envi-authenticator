@@ -230,21 +230,21 @@ impl Vault {
     }
 
     pub fn remove(&self, id: &Id, now: u64) -> Result<(), VaultError> {
-        let n = self.file.execute(
+        let changed = self.file.execute(
             &format!("UPDATE items SET removed_at = ?2, {TOUCH} WHERE id = ?1 AND removed_at IS NULL"),
             params![id.0, now as i64, 0, self::now() as i64],
         )?;
-        if n == 1 { Ok(()) } else { Err(VaultError::NotFound) }
+        if changed == 1 { Ok(()) } else { Err(VaultError::NotFound) }
     }
 
     pub fn restore(&self, id: &Id) -> Result<(), VaultError> {
-        let n = self.file.execute(
+        let changed = self.file.execute(
             &format!(
                 "UPDATE items SET removed_at = NULL, {TOUCH} WHERE id = ?1 AND removed_at IS NOT NULL AND NOT gone"
             ),
             params![id.0, 0, 0, now() as i64],
         )?;
-        if n == 1 { Ok(()) } else { Err(VaultError::NotFound) }
+        if changed == 1 { Ok(()) } else { Err(VaultError::NotFound) }
     }
 
     /// Deletes accounts that have been in the trash for more than 30 days.

@@ -1,7 +1,6 @@
 // The backup: one locked file to keep somewhere else. Also the way out to another app.
 import { useState } from "react";
 import { Alert } from "react-native";
-import { Problem } from "../core/account";
 import { SHORTEST } from "../core/locked";
 import { Button, Field, Note, Page, Problems, Section, Words } from "../look";
 import { confirmPerson, share } from "../phone";

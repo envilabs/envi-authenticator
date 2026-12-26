@@ -46,7 +46,7 @@ class Refused extends Problem {
     super(said[code] ?? "Sync didn't work. Try again later.");
   }
 }
-const is = (e: unknown, ...codes: string[]) => e instanceof Refused && codes.includes(e.code);
+const refusedWith = (error: unknown, ...codes: string[]) => error instanceof Refused && codes.includes(error.code);
 
 const form = (fields: Record<string, string>) => Object.entries(fields).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 
@@ -209,7 +209,7 @@ export function connect(vault: Vault, out: Outside, tell: () => void) {
       problem = unreadable ? `${unreadable} synced codes couldn't be read. They may come from a newer version of the app.` : null;
       await vault.synced();
     } catch (e) {
-      if (is(e, "started_over", "not_set_up")) await vault.forgetSync();
+      if (refusedWith(e, "started_over", "not_set_up")) await vault.forgetSync();
       problem = e instanceof Problem ? e.message : "Sync didn't work. Try again later.";
     }
     tell();
@@ -262,7 +262,7 @@ export function connect(vault: Vault, out: Outside, tell: () => void) {
       try {
         account = await call("GET", "/account");
       } catch (e) {
-        if (!is(e, "not_set_up")) throw e;
+        if (!refusedWith(e, "not_set_up")) throw e;
         const key = newSyncKey(out.random);
         const { code, copy } = await key.recovery(out.stretch);
         first = { key, copy };
