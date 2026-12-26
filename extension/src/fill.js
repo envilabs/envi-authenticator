@@ -3,24 +3,24 @@
 export function fillCode(digits, expectedOrigin) {
   if (location.origin !== expectedOrigin) return "moved";
 
-  const yes =
+  const codeWords =
     /one.?time|otp|2fa|mfa|two.?(factor|step)|second.?factor|auth\w*.?code|verif\w*.?code|security.?code|sign.?in.?code|login.?code|pass.?code|\d.?digit/i;
   // Fields that ask for a code of another kind, or for something else entirely.
-  const no =
+  const otherWords =
     /search|coupon|promo|discount|voucher|gift|referral|invite|postal|zip|country|area.?code|phone|mobile|e-?mail|user.?name|cvc|cvv|card|recovery|backup/i;
 
   const fields = findFields(document).filter(usable);
   const boxes = findBoxes(fields);
   if (boxes) {
-    boxes.forEach((box, i) => type(box, digits[i]));
+    boxes.forEach((box, index) => type(box, digits[index]));
     boxes.at(-1).focus();
     return "filled";
   }
 
   const ranked = fields
     .map((field) => ({ field, score: rate(field) }))
-    .filter((f) => f.score > 0)
-    .sort((a, b) => b.score - a.score);
+    .filter((entry) => entry.score > 0)
+    .sort((first, second) => second.score - first.score);
   if (!ranked.length) return "not_found";
   type(ranked[0].field, digits);
   ranked[0].field.focus();
@@ -48,7 +48,7 @@ export function fillCode(digits, expectedOrigin) {
 
   // One box for each digit. A form with more or fewer boxes wants something else.
   function findBoxes(all) {
-    const groups = Map.groupBy(all.filter((f) => f.maxLength === 1), (f) => f.form);
+    const groups = Map.groupBy(all.filter((field) => field.maxLength === 1), (field) => field.form);
     return [...groups.values()].find((group) => group.length === digits.length);
   }
 
@@ -56,9 +56,9 @@ export function fillCode(digits, expectedOrigin) {
     if (field.maxLength > 0 && field.maxLength < digits.length) return 0;
     if (field.autocomplete === "one-time-code") return 100;
     const own = [field.name, field.id, field.placeholder, field.ariaLabel, labelOf(field)].join(" ");
-    if (no.test(own)) return 0;
+    if (otherWords.test(own)) return 0;
     if (/current-password|new-password/.test(field.autocomplete)) return 0;
-    if (yes.test(own)) return field.type === "password" ? 40 : 60;
+    if (codeWords.test(own)) return field.type === "password" ? 40 : 60;
     if (field.type === "password") return 0;
     // A plain "code" field is too vague alone. It counts when it takes numbers of the right length.
     const numeric = field.inputMode === "numeric" || field.type === "tel" || /\d/.test(field.pattern);
@@ -70,7 +70,7 @@ export function fillCode(digits, expectedOrigin) {
     const named = (field.getAttribute("aria-labelledby") ?? "")
       .split(/\s+/)
       .map((id) => id && field.getRootNode().getElementById?.(id)?.textContent);
-    return [...(field.labels ?? [])].map((l) => l.textContent).concat(named).join(" ");
+    return [...(field.labels ?? [])].map((label) => label.textContent).concat(named).join(" ");
   }
 
   // React and similar libraries replace a field's own setter, so we use the browser's and then announce the change.
