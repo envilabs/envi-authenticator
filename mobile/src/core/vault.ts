@@ -84,7 +84,7 @@ export async function openVault(phone: Phone, startOver = false) {
     writing = work.catch(() => {});
     return work;
   }
-  const changeItems = (make: (items: Item[]) => Item[]) => change((k) => ({ ...k, items: make(k.items), settings: { ...k.settings, changedSinceBackup: true } }));
+  const changeItems = (make: (items: Item[]) => Item[]) => change((current) => ({ ...current, items: make(current.items), settings: { ...current.settings, changedSinceBackup: true } }));
 
   const live = () => kept.items.filter((i): i is Live => !!i.account && !i.removedAt).sort((a, b) => sortName(a).localeCompare(sortName(b)) || (a.id < b.id ? -1 : 1));
   const removed = () => kept.items.filter((i): i is Live => !!i.account && !!i.removedAt);
@@ -96,7 +96,7 @@ export async function openVault(phone: Phone, startOver = false) {
   if (removed().some((i) => i.removedAt! < old)) {
     // Other devices have to hear about the ones they know, so an empty item stays until that is done.
     const gone = (i: Item) => !!i.account && !!i.removedAt && i.removedAt < old;
-    await change((k) => ({ ...k, items: k.items.filter((i) => !gone(i) || i.base).map((i) => (gone(i) ? touch({ ...i, account: null }) : i)) }));
+    await change((current) => ({ ...current, items: current.items.filter((i) => !gone(i) || i.base).map((i) => (gone(i) ? touch({ ...i, account: null }) : i)) }));
   }
 
   function hold(accounts: Account[], notes: string[]): Read {
@@ -133,7 +133,7 @@ export async function openVault(phone: Phone, startOver = false) {
   const vault = {
     codes: () => live().map((i) => show(i.id, i.account)),
     settings: () => kept.settings,
-    setLock: (lock: boolean) => change((k) => ({ ...k, settings: { ...k.settings, lock } })),
+    setLock: (lock: boolean) => change((current) => ({ ...current, settings: { ...current.settings, lock } })),
     /** The code for right now, for copying. */
     code: (id: string) => {
       const item = live().find((i) => i.id === id);
@@ -194,19 +194,19 @@ export async function openVault(phone: Phone, startOver = false) {
     backup: (password: string) => makeBackup(live().map((i) => i.account), password, phone.stretch, phone.random),
     /** Every setup link, readable by anyone. */
     links: () => live().map((i) => toLink(i.account)).join("\n") + "\n",
-    backedUp: () => change((k) => ({ ...k, settings: { ...k.settings, backedUpAt: phone.now(), changedSinceBackup: false } })),
+    backedUp: () => change((current) => ({ ...current, settings: { ...current.settings, backedUpAt: phone.now(), changedSinceBackup: false } })),
 
     // ---------- Sync ----------
 
     signedIn: () => kept.signedIn,
-    setSignedIn: (signedIn: SignedIn | null) => change((k) => ({ ...k, signedIn })),
+    setSignedIn: (signedIn: SignedIn | null) => change((current) => ({ ...current, signedIn })),
     /** The key that locks synced codes. `null` when sync is off. */
     syncKey: () => (kept.sync ? syncKey(fromBase64(kept.sync.key)!, phone.random) : null),
     syncedAt: () => kept.sync?.at ?? null,
-    startSync: (key: SyncKey) => change((k) => ({ ...notSynced(k), sync: { key: toBase64(key.bytes), place: 0, at: null } })),
+    startSync: (key: SyncKey) => change((current) => ({ ...notSynced(current), sync: { key: toBase64(key.bytes), place: 0, at: null } })),
     /** Codes stay here, but nothing remembers that they were ever synced. */
     forgetSync: () => change(notSynced),
-    synced: () => change((k) => ({ ...k, sync: k.sync && { ...k.sync, at: phone.now() } })),
+    synced: () => change((current) => ({ ...current, sync: current.sync && { ...current.sync, at: phone.now() } })),
     syncPlace: () => kept.sync?.place ?? 0,
     /** Everything the other devices haven't been sent yet. */
     changes: (key: SyncKey): Change[] => kept.items.filter((i) => i.edit !== i.sent).map((i) => {
@@ -215,9 +215,9 @@ export async function openVault(phone: Phone, startOver = false) {
       return { id: i.id, base: i.base, version, edit: i.edit, sealed: key.seal(i.id, version, item) };
     }),
     /** The server has these. If one was changed again meanwhile, that is still to be sent. */
-    sent: (changes: Change[]) => change((k) => ({
-      ...k,
-      items: k.items.map((i) => {
+    sent: (changes: Change[]) => change((current) => ({
+      ...current,
+      items: current.items.map((i) => {
         const c = changes.find((c) => c.id === i.id);
         return c ? { ...i, base: c.version, seen: c.version, sent: c.edit } : i;
       }).filter((i) => i.account || i.edit !== i.sent),
@@ -225,10 +225,10 @@ export async function openVault(phone: Phone, startOver = false) {
     /** Takes in what other devices changed. When both sides changed a code, the later change wins. */
     async receive(key: SyncKey, incoming: Incoming[], place: number) {
       let [changed, unreadable] = [false, 0];
-      await change((k) => {
-        const items = new Map(k.items.map((i) => [i.id, i]));
+      await change((current) => {
+        const items = new Map(current.items.map((i) => [i.id, i]));
         // The same code may have been added on both devices before they knew of each other.
-        const alone = k.items.filter((i): i is Live => !!i.account && !i.removedAt && !i.base);
+        const alone = current.items.filter((i): i is Live => !!i.account && !i.removedAt && !i.base);
         [changed, unreadable] = [false, 0];
         for (const { id, version, sealed } of incoming) {
           const here = items.get(id);
@@ -259,7 +259,7 @@ export async function openVault(phone: Phone, startOver = false) {
           items.set(id, { id, account, removedAt: theirs.removed_at === null ? null : theirs.removed_at * 1000, changedAt: theirs.changed_at, base: version, seen: version, edit, sent: edit });
           changed = true;
         }
-        return { ...k, items: [...items.values()], sync: k.sync && { ...k.sync, place }, settings: { ...k.settings, changedSinceBackup: k.settings.changedSinceBackup || changed } };
+        return { ...current, items: [...items.values()], sync: current.sync && { ...current.sync, place }, settings: { ...current.settings, changedSinceBackup: current.settings.changedSinceBackup || changed } };
       });
       return { changed, unreadable };
     },
@@ -271,7 +271,7 @@ export type Vault = Awaited<ReturnType<typeof openVault>>;
 /** The same order on every device. */
 const sortName = ({ account }: Live) => `${account.issuer}\0${account.name}`.toLowerCase();
 const seconds = (ms: number) => Math.floor(ms / 1000);
-const notSynced = (k: Kept): Kept => ({ ...k, sync: null, items: k.items.filter((i) => i.account).map((i) => ({ ...i, base: 0, seen: 0, sent: 0 })) });
+const notSynced = (current: Kept): Kept => ({ ...current, sync: null, items: current.items.filter((i) => i.account).map((i) => ({ ...i, base: 0, seen: 0, sent: 0 })) });
 
 function named({ issuer, name }: Details): Details {
   const names = { issuer: issuer.trim(), name: name.trim() };
