@@ -15,7 +15,7 @@ const listeners = new Map<string, Set<() => void>>();
 let asked = 0;
 
 worker.onmessage = ({ data }) => {
-  if (data.event === "gone") return location.replace("/");
+  if (data.event === "gone") return location.replace("/?signed-out");
   if (data.event) return emit(data.event);
   const { done, failed } = waiting.get(data.n)!;
   waiting.delete(data.n);

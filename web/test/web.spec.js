@@ -20,8 +20,8 @@ async function device(browser, person, { password, opens, ...options } = {}) {
   page.problems = [];
   page.on("console", (m) => m.type() === "error" && !/40[139]|404|ERR_INTERNET|ERR_FAILED/.test(m.text()) && page.problems.push(m.text()));
   page.on("pageerror", (e) => page.problems.push(String(e)));
+  // The address opens the app, not a page about it.
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Envi" }).click();
   await expect(opens ? page.locator(".codes") : page.getByRole("heading", { name: /recovery key|Add this device/ })).toBeVisible();
   return page;
 }
@@ -68,7 +68,7 @@ test("sign in, add a code, and it is still there without a connection", async ({
   await first(page);
   await add(page, link("ada"));
   await expect(names(page)).toHaveText(["ada"]);
-  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await page.evaluate(async () => void (await navigator.serviceWorker.ready));
   await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(1);
   await page.context().setOffline(true);
   await page.reload();
@@ -233,7 +233,7 @@ test("a sign-in that didn't start here is refused, and so are other sites", asyn
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto("/callback?code=mallory.x.y&state=made-up");
-  await expect(page.getByRole("alert")).toHaveText("Sign-in didn't finish. Try again.");
+  await expect(page.getByRole("heading", { name: "Sign-in didn't finish" })).toBeVisible();
   await expect(page).toHaveURL("/");
   for (const Origin of ["https://envisecrets.com", "null", ""]) {
     for (const method of ["POST", "DELETE"]) expect((await request.fetch("/session", { method, headers: Origin ? { Origin } : {} })).status()).toBe(403);
@@ -354,11 +354,19 @@ test("the steps for the home screen fit every iPhone", async ({ browser }) => {
     const page = await context.newPage();
     await page.goto("/");
     const box = (what) => page.locator(what).boundingBox();
-    const [top, card, heading, steps] = [await box(".welcome-top"), await box(".hero"), await box("h1"), await box(".install-steps")];
-    const beside = card.x >= heading.x + heading.width;
-    expect(card.y, `${width}: the card is below the logo`).toBeGreaterThanOrEqual(top.y + top.height);
-    if (!beside) expect(heading.y, `${width}: the heading is below the card`).toBeGreaterThanOrEqual(card.y + card.height);
+    const [heading, steps] = [await box("h1"), await box(".install-steps")];
+    expect(heading.y, `${width}: the heading shows`).toBeGreaterThanOrEqual(0);
     expect(steps.y + steps.height, `${width}: every step shows`).toBeLessThanOrEqual(height);
     await context.close();
   }
+});
+
+test("signing in that can't work says so instead of going round", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  let tries = 0;
+  await page.context().route("**/session", (r) => r.fulfill({ status: 401, contentType: "application/json", body: '{"code":"sign_in"}' }));
+  page.on("request", (r) => { if (new URL(r.url()).pathname === "/sign-in") tries++; });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Sign-in didn't finish" })).toBeVisible();
+  expect(tries).toBe(1);
 });
