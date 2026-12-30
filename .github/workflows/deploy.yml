@@ -1,0 +1,52 @@
+name: Deploy
+
+# Deploys the sync server and the web app after the tests pass on main. The apps are released by release.yml.
+# Off until the repository variable DEPLOY_ON_PUSH is "yes" and CLOUDFLARE_API_TOKEN is set.
+on:
+  workflow_run:
+    workflows: [Test]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and a deploy that has begun always finishes.
+concurrency: deploy
+
+jobs:
+  deploy:
+    # A fork's pull request can come from a branch that is also called main, so only a push here counts.
+    if: >-
+      vars.DEPLOY_ON_PUSH == 'yes' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: cloudflare
+    env:
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Stop if main has moved on
+        # The newer commit deploys once its own tests pass. Going on here could put an older version over it.
+        run: test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: rustup toolchain install stable --profile minimal
+      - run: bun install --frozen-lockfile
+        working-directory: api
+      - run: bun install --frozen-lockfile && bun run core && bun run build
+        working-directory: web
+      - run: bun run deploy:production
+        working-directory: api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - run: bunx wrangler deploy --env production
+        working-directory: web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - run: curl -fsS --retry 5 --retry-all-errors https://api.authenticator.envisecrets.com/health
