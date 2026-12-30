@@ -41,7 +41,9 @@ test("search looks at the website too, and says when nothing fits", async ({ pag
 });
 
 test("codes change by themselves, and the next one shows first", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-01-01T00:00:10Z") });
+  // Paused, or a slow computer drifts into the next code between two checks.
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:00:10Z"));
   await open(page);
   const row = page.locator(".codes .small-code").first();
   const before = await row.textContent();
