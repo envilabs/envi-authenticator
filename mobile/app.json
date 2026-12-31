@@ -2,7 +2,7 @@
   "expo": {
     "name": "Envi Authenticator",
     "slug": "envi-authenticator",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": [
@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "com.envilabs.authenticator",
-      "versionCode": 104,
+      "versionCode": 105,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-android.png",
