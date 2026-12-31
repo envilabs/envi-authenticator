@@ -125,7 +125,9 @@ test("the Envi password opens the codes on a new device", async ({ browser }) =>
   await expect(four.getByRole("button", { name: "Use your Envi password" })).toHaveCount(0);
   const three = await device(browser, person);
   await typed(three.context(), "new");
+  const asked = three.waitForRequest((r) => r.url().includes("/authorize?"));
   await three.getByRole("button", { name: "Use your Envi password" }).click();
+  expect(new URL((await asked).url()).searchParams.get("prompt")).toBe("login");
   await expect(names(three)).toHaveText(["work"]);
 
   // Turned off, and on again.
@@ -144,7 +146,7 @@ test("the Envi password opens the codes on a new device", async ({ browser }) =>
   await one.getByRole("button", { name: "Sign in" }).click();
   await expect(names(one)).toHaveText(["work"]);
   await openSync(one);
-  await expect(one.getByText("On a new device, just sign in.")).toBeVisible();
+  await expect(one.getByText("On a new device, sign in with your Envi password.")).toBeVisible();
   await device(browser, person, { password: "new", opens: true });
 });
 

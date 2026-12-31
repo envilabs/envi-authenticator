@@ -77,7 +77,8 @@ export const api = {
   stopBackup: () => invoke<void>("stop_backup"),
   export: () => invoke<boolean>("export"),
   connectBrowsers: (on: boolean) => invoke<Browser[]>("connect_browsers", { on }),
-  signIn: () => invoke<Person | null>("sign_in"),
+  /** `withPassword` asks for the Envi password even after Google: only the password opens synced codes. */
+  signIn: (withPassword = false) => invoke<Person | null>("sign_in", { withPassword }),
   cancelSignIn: () => invoke<void>("cancel_sign_in"),
   signOut: () => invoke<void>("sign_out"),
   syncBegin: () => invoke<Begin>("sync_begin"),

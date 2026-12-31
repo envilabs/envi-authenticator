@@ -33,7 +33,7 @@ function SignIn({ onBack }: Props) {
       <Words>Sign in with your Envi account, and your codes are the same on your phone, your computer and the web.</Words>
       <Note>Codes are locked before they leave this phone. Envi can't read them.</Note>
       <Problems>{problem || (synced.problem ?? "")}</Problems>
-      <Button kind="accent" busy={busy} onPress={() => run(envi.signIn)}>Sign in with Envi</Button>
+      <Button kind="accent" busy={busy} onPress={() => run(() => envi.signIn())}>Sign in with Envi</Button>
     </Page>
   );
 }
@@ -56,21 +56,21 @@ function On({ onBack }: Props) {
     <Page title="Sync" onBack={onBack}>
       <Section>
         <Setting name={synced.person?.username ?? synced.person?.email ?? "Signed out"} problem={!!synced.problem} about={synced.problem ?? (synced.at ? `Up to date. Last checked ${when(synced.at)}.` : "Syncing")}>
-          {!synced.person && <Button small kind="accent" disabled={busy} onPress={() => run(envi.signIn)}>Sign in</Button>}
+          {!synced.person && <Button small kind="accent" disabled={busy} onPress={() => run(() => envi.signIn())}>Sign in</Button>}
         </Setting>
         <Problems>{problem}</Problems>
       </Section>
       {byPassword && (
         <Section>
           <Setting name="Open with your Envi password" about={byPassword === "off" ? "New devices need a code from a device you have, or your recovery key."
-            : byPassword === "on" ? "On a new device, just sign in. Anyone with your password and your email could too." : "Sign in once more on this phone to finish."}>
+            : byPassword === "on" ? "On a new device, sign in with your Envi password. Anyone with your password and your email could too." : "Sign in once more with your Envi password to finish."}>
             <Switch label="Open with your Envi password" on={byPassword !== "off"} disabled={busy} onChange={(on) => run(async () => {
               if (on && !(await confirmed("Let your Envi password open your codes"))) return;
               await envi.setByPassword(on);
               await look();
             })} />
           </Setting>
-          {byPassword === "waiting" && <Button disabled={busy} onPress={() => run(async () => { if (await envi.signIn()) { await envi.sync(); await look(); } })}>Sign in</Button>}
+          {byPassword === "waiting" && <Button disabled={busy} onPress={() => run(async () => { if (await envi.signIn(true)) { await envi.sync(); await look(); } })}>Sign in</Button>}
         </Section>
       )}
       <Section>
@@ -146,7 +146,10 @@ function TurnOn({ onBack }: Props) {
         <Words selectable size={28} weight={600} numberOfLines={1} adjustsFontSizeToFit style={{ textAlign: "center", paddingHorizontal: 12 }}>{begin.code}</Words>
       </View>
       {problem ? <><Problems>{problem}</Problems><Button onPress={start}>Get a new code</Button></> : <Note accessibilityLiveRegion="polite">Waiting for the other device. The code works for 10 minutes.</Note>}
-      {begin.password && <Button disabled={busy} onPress={() => run(async () => { if (await envi.signIn()) setBegin(await envi.begin()); })}>Use your Envi password</Button>}
+      {begin.password && <>
+        <Button disabled={busy} onPress={() => run(async () => { if (await envi.signIn(true)) setBegin(await envi.begin()); })}>Use your Envi password</Button>
+        <Note>Google can sign you in, but only your Envi password opens your codes.</Note>
+      </>}
       <Button disabled={busy} onPress={() => { setProblem(""); setRecovering(true); }}>Use your recovery key</Button>
       <SignOut disabled={busy} run={run} />
     </Page>

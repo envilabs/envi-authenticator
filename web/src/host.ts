@@ -92,8 +92,8 @@ const here_: Record<string, (args: any) => unknown> = {
   sync_let_in: async ({ code }) => ask("sync_let_in", { code, secret: await secret() }),
   sync_recovery_key: async () => ask("sync_recovery_key", { secret: await secret() }),
   sync_set_password: async ({ on }) => ask("sync_set_password", { on, secret: on ? await secret() : null }),
-  sign_in: async () => {
-    location.assign(`/sign-in?key=${await ask<string>("sign_in_key")}`);
+  sign_in: async ({ withPassword }) => {
+    location.assign(`/sign-in?key=${await ask<string>("sign_in_key")}${withPassword ? "&password=1" : ""}`);
     return new Promise(() => {});
   },
   hide: () => {},

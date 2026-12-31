@@ -52,9 +52,9 @@ function On({ synced, onBack }: { synced: Synced; onBack?: () => void }) {
       </section>
       {byPassword && <section>
         <Setting name="Open with your Envi password" about={byPassword === "off" ? "New devices need a code from a device you have, or your recovery key."
-          : byPassword === "on" ? "On a new device, just sign in. Anyone with your password and your email could too."
-          : "Sign in once more on this device to finish."}>
-          {byPassword === "waiting" && <button className="button accent" disabled={busy} onClick={() => run(async () => { await api.signIn(); await look(); })}>Sign in</button>}
+          : byPassword === "on" ? "On a new device, sign in with your Envi password. Anyone with your password and your email could too."
+          : "Sign in once more with your Envi password to finish."}>
+          {byPassword === "waiting" && <button className="button accent" disabled={busy} onClick={() => run(async () => { await api.signIn(true); await look(); })}>Sign in</button>}
           <Switch label="Open with your Envi password" on={byPassword !== "off"} disabled={busy} onChange={(on) => run(async () => { await api.syncSetPassword(on); await look(); })} />
         </Setting>
       </section>}
@@ -152,7 +152,10 @@ export function TurnOn({ onBack, onDone }: { onBack?: () => void; onDone: () => 
       <output className="long-code" data-short>{begin.code}</output>
       {problem ? <><p className="problem" role="alert">{problem}</p><button className="button" onClick={start}>Get a new code</button></>
         : <p className="note" role="status">Waiting for the other device. The code works for 10 minutes.</p>}
-      {begin.password && <button className="button" disabled={busy} onClick={() => run(async () => { if (await api.signIn()) await start(); })}>Use your Envi password</button>}
+      {begin.password && <>
+        <button className="button" disabled={busy} onClick={() => run(async () => { if (await api.signIn(true)) await start(); })}>Use your Envi password</button>
+        <p className="note">Google can sign you in, but only your Envi password opens your codes.</p>
+      </>}
       <p className="note">Can't get to that device? <button className="link" onClick={() => { setProblem(""); setRecovering(true); }}>Use your recovery key</button></p>
     </Page>
   );

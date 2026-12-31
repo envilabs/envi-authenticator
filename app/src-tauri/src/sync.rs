@@ -478,7 +478,7 @@ mod tests {
         let sign_in = |password: &str| {
             let person = std::env::var("ENVI_TEST_PERSON").unwrap();
             let cookies = format!("person={person}{password}");
-            let signed_in = app.sign_in.start(|page| {
+            let signed_in = app.sign_in.start(false, |page| {
                 let page = page.to_string();
                 std::thread::spawn(move || ureq::get(page).header("Cookie", cookies).call().unwrap());
                 Ok(())

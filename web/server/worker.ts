@@ -61,6 +61,8 @@ async function startSignIn(env: Env, url: URL) {
   });
   const key = url.searchParams.get("key");
   if (key && /^[\w-]{43}$/.test(key)) query.set("unlock_key", key);
+  // Only the password opens synced codes, so Envi asks for it even after Google.
+  if (url.searchParams.has("password")) query.set("prompt", "login");
   // An hour, because making an account includes waiting for an email.
   return goTo(`${env.AUTH_URL}/authorize?${query}`, [cookie(ATTEMPT, Object.values(attempt).join("."), HOUR)]);
 }

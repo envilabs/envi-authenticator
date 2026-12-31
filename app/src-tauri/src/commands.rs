@@ -299,7 +299,7 @@ fn connect_browsers(app: Shared, on: bool) -> Result<Vec<Browser>, String> {
 }
 
 #[tauri::command(async)]
-fn sign_in(window: AppHandle, app: Shared) -> Result<Option<Person>, String> {
+fn sign_in(window: AppHandle, app: Shared, with_password: bool) -> Result<Option<Person>, String> {
     let open = |page: &str| {
         // Tests open the page themselves.
         if cfg!(debug_assertions)
@@ -309,7 +309,7 @@ fn sign_in(window: AppHandle, app: Shared) -> Result<Option<Person>, String> {
         }
         window.opener().open_url(page, None::<&str>).map_err(|_| "Couldn't open your browser.".to_string())
     };
-    let person = app.sign_in.start(open)?;
+    let person = app.sign_in.start(with_password, open)?;
     if person.is_some() {
         app.sync.wake();
         show(&window);

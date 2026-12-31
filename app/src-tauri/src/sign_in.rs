@@ -95,7 +95,12 @@ impl SignIn {
     }
 
     /// Opens the sign-in page and waits for the person to come back. `Ok(None)` means they cancelled.
-    pub fn start(&self, open: impl FnOnce(&str) -> Result<(), String>) -> Result<Option<Person>, String> {
+    /// `with_password` has Envi ask for the password even after Google, because only the password opens synced codes.
+    pub fn start(
+        &self,
+        with_password: bool,
+        open: impl FnOnce(&str) -> Result<(), String>,
+    ) -> Result<Option<Person>, String> {
         let attempt = self.attempt.fetch_add(1, Ordering::SeqCst) + 1;
         let server = TcpListener::bind("127.0.0.1:0").map_err(|_| FAILED)?;
         server.set_nonblocking(true).map_err(|_| FAILED)?;
@@ -116,6 +121,9 @@ impl SignIn {
             ("code_challenge_method", "S256"),
             ("unlock_key", &unlock.public()),
         ]);
+        if with_password {
+            page.query_pairs_mut().append_pair("prompt", "login");
+        }
         open(page.as_str())?;
 
         let deadline = Instant::now() + PATIENCE;
@@ -419,7 +427,8 @@ mod tests {
         ]);
         let s = sign_in(&api, dir.path());
         let person = s
-            .start(|page| {
+            .start(true, |page| {
+                assert_eq!(param(page, "prompt"), "login");
                 send.send(page.into()).unwrap();
                 let page = page.to_string();
                 std::thread::spawn(move || {
@@ -444,7 +453,8 @@ mod tests {
         let api =
             envi(vec![Box::new(|_| (200, format!(r#"{{"id_token":"{}","refresh_token":"x"}}"#, token("other"))))]);
         let s = sign_in(&api, dir.path());
-        let result = s.start(|page| {
+        let result = s.start(false, |page| {
+            assert!(!page.contains("prompt="));
             let page = page.to_string();
             std::thread::spawn(move || browser(&page, "good", None));
             Ok(())
@@ -458,7 +468,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = Arc::new(sign_in("http://127.0.0.1:1", dir.path()));
         let other = s.clone();
-        let result = s.start(move |_| {
+        let result = s.start(false, move |_| {
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(200));
                 other.cancel();

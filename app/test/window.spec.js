@@ -246,7 +246,9 @@ test("the Envi password opens the codes, and that can be turned off", async ({ p
   await open(page, { person: ADA, first: false });
   await openSync(page);
   await page.evaluate(() => (window.fake.password = true));
+  await expect(page.getByText("only your Envi password opens your codes")).toBeVisible();
   await page.getByRole("button", { name: "Use your Envi password" }).click();
+  expect((await page.evaluate(() => window.fake.calls)).filter(([name]) => name === "sign_in")).toEqual([["sign_in", { withPassword: true }]]);
   await page.evaluate((p) => window.fake.signIn(p), ADA);
   await expect(page.getByText("Up to date.")).toBeVisible();
   const byPassword = page.getByRole("switch", { name: "Open with your Envi password" });
@@ -256,7 +258,7 @@ test("the Envi password opens the codes, and that can be turned off", async ({ p
   await byPassword.click();
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.evaluate((p) => window.fake.signIn(p), ADA);
-  await expect(page.getByText("On a new device, just sign in.")).toBeVisible();
+  await expect(page.getByText("On a new device, sign in with your Envi password.")).toBeVisible();
 });
 
 test("a recovery key works too, and starting over is asked twice", async ({ page }) => {

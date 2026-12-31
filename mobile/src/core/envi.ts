@@ -82,13 +82,15 @@ export function connect(vault: Vault, out: Outside, tell: () => void) {
     return answer;
   }
 
-  /** Opens the sign-in page and waits. False means the person closed it. */
-  async function signIn(): Promise<boolean> {
+  /** Opens the sign-in page and waits. False means the person closed it. `withPassword` has Envi ask for the password
+   * even after Google, because only the password opens synced codes. */
+  async function signIn(withPassword = false): Promise<boolean> {
     const [state, nonce, verifier] = [0, 0, 0].map(() => toBase64Url(out.random(32)));
     const unlock = signInKey(out.random);
     const page = `${out.pages}/authorize?${form({
       client_id: CLIENT, redirect_uri: BACK, response_type: "code", state, nonce, unlock_key: unlock.publicKey,
       code_challenge: toBase64Url(sha256(utf8(verifier))), code_challenge_method: "S256",
+      ...(withPassword ? { prompt: "login" } : {}),
     })}`;
     signingIn = true;
     try {

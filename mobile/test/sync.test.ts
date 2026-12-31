@@ -234,11 +234,12 @@ function envi() {
     const key = Buffer.from(hkdfSync("sha256", shared, Buffer.concat([ephemeral, Buffer.from(theirs, "base64url")]), "envi/seal/v1", 32));
     return Buffer.concat([ephemeral, lock(key, password, "unlock|authenticator|ada@example.com")]).toString("base64url");
   };
-  const world = { password: null as Uint8Array | null, offline: false, refreshes: 0, account, server };
+  const world = { prompt: null as string | null, password: null as Uint8Array | null, offline: false, refreshes: 0, account, server };
   const outside = (): Outside => ({
     pages: "https://auth.test", auth: "https://api.auth.test", sync: "https://sync.test", random, now: Date.now, stretch,
     openPage: async (page, back) => {
       const q = new URL(page).searchParams;
+      world.prompt = q.get("prompt");
       const code = JSON.stringify([q.get("nonce"), world.password && box(q.get("unlock_key")!, world.password)]);
       return `${back}?code=${encodeURIComponent(code)}&state=${q.get("state")}`;
     },
@@ -321,8 +322,10 @@ test("signing in with the password opens the codes on another phone", async () =
   const four = await join();
   await four.envi.signIn();
   expect(await four.envi.begin()).toMatchObject({ state: "join", password: true });
+  expect(world.prompt).toBeNull();
   world.password = password;
-  await four.envi.signIn();
+  await four.envi.signIn(true);
+  expect(world.prompt).toBe("login");
   expect(await four.envi.begin()).toEqual({ state: "done" });
 });
 
