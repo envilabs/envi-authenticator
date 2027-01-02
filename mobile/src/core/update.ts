@@ -6,10 +6,10 @@ export const NEWEST = `${REPO}/latest/download/latest.json`;
 const parts = (version: unknown) => (typeof version === "string" && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) ? version.split(".").map(Number) : null);
 
 export function isNewer(version: unknown, than: string): version is string {
-  const [a, b] = [parts(version), parts(than)];
-  if (!a || !b) return false;
-  const i = a.findIndex((n, at) => n !== b[at]);
-  return i >= 0 && a[i]! > b[i]!;
+  const [offered, current] = [parts(version), parts(than)];
+  if (!offered || !current) return false;
+  const firstDifferent = offered.findIndex((number, at) => number !== current[at]);
+  return firstDifferent >= 0 && offered[firstDifferent]! > current[firstDifferent]!;
 }
 
 /** Made here, not read from the answer, so the answer can never send anyone to another file. */

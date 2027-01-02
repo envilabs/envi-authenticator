@@ -55,11 +55,11 @@ export function readImport(text: string): Import {
     if (json.servicesEncrypted || (json.header && typeof json.db === "string") || json.encrypted === true) {
       throw new Problem("That export is locked. Export it again from the other app without a password.");
     }
-    if (Array.isArray(json.services)) json.services.forEach((s: any) => add(() => twoFas(s)));
-    else if (Array.isArray(json.db?.entries)) json.db.entries.forEach((e: any) => add(() => aegis(e)));
-    else strings(json, (s) => {
-      if (isLink(s)) link(s);
-      else if (/^\s*steam:\/\//i.test(s)) add(() => { throw new Problem(problems.unsupported); });
+    if (Array.isArray(json.services)) json.services.forEach((service: any) => add(() => twoFas(service)));
+    else if (Array.isArray(json.db?.entries)) json.db.entries.forEach((entry: any) => add(() => aegis(entry)));
+    else strings(json, (value) => {
+      if (isLink(value)) link(value);
+      else if (/^\s*steam:\/\//i.test(value)) add(() => { throw new Problem(problems.unsupported); });
     });
   } else setupLinks(text).forEach(link);
 
@@ -78,10 +78,10 @@ function inTrash(link: string) {
 
 function strings(json: unknown, use: (text: string) => void) {
   if (typeof json === "string") use(json);
-  else if (json && typeof json === "object") Object.values(json).forEach((v) => strings(v, use));
+  else if (json && typeof json === "object") Object.values(json).forEach((value) => strings(value, use));
 }
 
-const word = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const word = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
 const twoFas = ({ name, secret, otp }: any) =>
   build(otp?.tokenType, word(name) || word(otp?.issuer), word(otp?.account), secret, otp?.algorithm, otp?.digits, otp?.period);
@@ -103,10 +103,10 @@ function transfer(link: string) {
   const message = fromBase64((parts(link)?.get("data") ?? "").replace(/ /g, "+"));
   const found = message?.length ? fields(message) : null;
   if (!found) return null;
-  const number = (field: number, usual: number) => found.findLast((f) => f.field === field && typeof f.value === "number")?.value as number ?? usual;
+  const number = (field: number, usual: number) => found.findLast((entry) => entry.field === field && typeof entry.value === "number")?.value as number ?? usual;
   const [of, index] = [number(3, 1), number(4, 0)];
   return {
-    accounts: found.filter((f) => f.field === 1 && typeof f.value !== "number").map((f) => () => googleAccount(f.value as Uint8Array)),
+    accounts: found.filter((entry) => entry.field === 1 && typeof entry.value !== "number").map((entry) => () => googleAccount(entry.value as Uint8Array)),
     part: of > 1 && index < of ? { number: index + 1, of } : undefined,
   };
 }
@@ -115,8 +115,8 @@ function googleAccount(message: Uint8Array): Account {
   const found = fields(message);
   if (!found) throw new Problem(problems.notALink);
   const last = (field: number) => found.findLast((f) => f.field === field)?.value;
-  const bytes = (field: number) => { const v = last(field); return v instanceof Uint8Array ? v : new Uint8Array(); };
-  const number = (field: number) => { const v = last(field); return typeof v === "number" ? v : 0; };
+  const bytes = (field: number) => { const value = last(field); return value instanceof Uint8Array ? value : new Uint8Array(); };
+  const number = (field: number) => { const value = last(field); return typeof value === "number" ? value : 0; };
 
   if (number(6) === 1) throw new Problem(problems.counter);
   if (!bytes(1).length) throw new Problem(problems.badKey);

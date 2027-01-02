@@ -41,7 +41,7 @@ export function parts(link: string) {
   const settings = (found[4] ?? "").split("&").filter(Boolean).map((pair) => {
     const at = pair.indexOf("=");
     const [name, value] = at < 0 ? [pair, ""] : [pair.slice(0, at), pair.slice(at + 1)];
-    return [name, value].map((s) => plain(s.replace(/\+/g, " "))) as [string, string];
+    return [name, value].map((part) => plain(part.replace(/\+/g, " "))) as [string, string];
   });
   return {
     scheme: found[1].toLowerCase(),
@@ -90,28 +90,28 @@ export function fromLink(link: string): Account {
 export const tidyKey = (key: string) => key.replace(/[\s=-]/g, "").toUpperCase();
 
 /** The setup link for this account, which other apps can read. It holds the setup key. */
-export function toLink(a: Account): string {
+export function toLink(account: Account): string {
   const part = encodeURIComponent;
-  const label = a.issuer ? `${part(a.issuer)}:${part(a.name)}` : part(a.name);
-  const issuer = a.issuer ? `&issuer=${part(a.issuer)}` : "";
-  return `otpauth://totp/${label}?secret=${a.key}${issuer}&algorithm=${a.algorithm.toUpperCase()}&digits=${a.digits}&period=${a.period}`;
+  const label = account.issuer ? `${part(account.issuer)}:${part(account.name)}` : part(account.name);
+  const issuer = account.issuer ? `&issuer=${part(account.issuer)}` : "";
+  return `otpauth://totp/${label}?secret=${account.key}${issuer}&algorithm=${account.algorithm.toUpperCase()}&digits=${account.digits}&period=${account.period}`;
 }
 
-export const codeOf = (a: Account, now: number) => makeCode(fromBase32(a.key)!, a.algorithm, a.digits, a.period, now);
+export const codeOf = (account: Account, now: number) => makeCode(fromBase32(account.key)!, account.algorithm, account.digits, account.period, now);
 
 /** True when both make the same codes, whatever they are called. */
-export const sameKey = (a: Account, b: Account) => String(fromBase32(a.key)) === String(fromBase32(b.key));
+export const sameKey = (account: Account, other: Account) => String(fromBase32(account.key)) === String(fromBase32(other.key));
 
-const isText = (v: unknown): v is string => typeof v === "string";
+const isText = (value: unknown): value is string => typeof value === "string";
 
 /** Checks an account that came out of a file. `null` if any part of it is wrong. */
 export function readAccount(from: unknown): Account | null {
-  const a = from as Account;
-  if (!a || !isText(a.issuer) || !isText(a.name) || !isText(a.key) || !fromBase32(a.key)) return null;
-  if (!Array.isArray(a.sites) || !a.sites.every(isText) || !["Sha1", "Sha256", "Sha512"].includes(a.algorithm)) return null;
+  const account = from as Account;
+  if (!account || !isText(account.issuer) || !isText(account.name) || !isText(account.key) || !fromBase32(account.key)) return null;
+  if (!Array.isArray(account.sites) || !account.sites.every(isText) || !["Sha1", "Sha256", "Sha512"].includes(account.algorithm)) return null;
   try {
-    const { digits, period } = checked(a.digits, a.period);
-    return { issuer: a.issuer, name: a.name, sites: a.sites, key: tidyKey(a.key), algorithm: a.algorithm, digits, period };
+    const { digits, period } = checked(account.digits, account.period);
+    return { issuer: account.issuer, name: account.name, sites: account.sites, key: tidyKey(account.key), algorithm: account.algorithm, digits, period };
   } catch {
     return null;
   }

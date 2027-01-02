@@ -20,7 +20,7 @@ export function useHurry(expires: number) {
   return hurry;
 }
 
-export function useStill() {
+function useStill() {
   const [still, setStill] = useState(false);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setStill);

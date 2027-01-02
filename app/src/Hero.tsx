@@ -6,7 +6,7 @@ import { Badge } from "./Badge";
 const HURRY = 6000; // Milliseconds before the end when the next code shows.
 
 /** Digits on wheels. When the code changes, each wheel turns to its new digit. */
-export function Wheels({ code }: { code: string }) {
+function Wheels({ code }: { code: string }) {
   const half = Math.ceil(code.length / 2);
   return (
     <span className="wheels" role="img" aria-label={[...code].join(" ")}>
